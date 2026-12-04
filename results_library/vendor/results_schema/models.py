@@ -43,7 +43,7 @@ from results_schema.slugs import (
 )
 from results_schema.training import training_from_config
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 #: Curation states. ``probing`` is the default for every auto-captured run;
 #: promotion to ``working`` or ``published`` is always manual.
@@ -370,18 +370,30 @@ class Training(_Base):
         return cls(**data) if data else None
 
 
+class SiblingEnsemble(_Base):
+    """One other ensemble from the same multi-configuration run.
+
+    These are independent networks that were launched together. They are not
+    co-trained columns. ``ensemble_id`` is that sibling's own run stamp.
+    """
+
+    config_name: str
+    output_column: str
+    ensemble_id: Optional[str] = None
+    sheet: Optional[str] = None
+
+
 class EnsembleInfo(_Base):
     """Where this number sits among the networks that produced it.
 
-    Not on :class:`Variant`, so it does not change hashes. Older records omit
-    it; readers treat a missing block as one single-output ensemble.
+    Not on :class:`Variant`, so it does not change hashes. Records written at
+    schema version 2 omit this block and stay valid. Readers treat a missing
+    block as one single-output ensemble.
 
-    ``ensemble_id`` is shared by every output and selection set of one trained
-    network in one run. Joint ``rp``, ``rn``, and ``rm`` therefore carry the
-    same id and ``output_columns``. Three separate ensembles do not.
-    ``selection_combines`` says whether this selection set required every
-    co-trained output (``and_across_outputs``) or only this column
-    (``this_output``).
+    ``ensemble_id`` is new for every launch. Joint ``rp``, ``rn``, and ``rm``
+    of that launch share it. ``sibling_ensembles`` is set for
+    ``multi_configuration`` only: the other ensembles started by that same
+    run, each with its own id.
     """
 
     pipeline_mode: Optional[str] = None
@@ -393,6 +405,7 @@ class EnsembleInfo(_Base):
     selection_name: Optional[str] = None
     selection_require_all: List[str] = Field(default_factory=list)
     selection_combines: Optional[str] = None
+    sibling_ensembles: List[SiblingEnsemble] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -518,3 +531,33 @@ class ResultRecord(_Base):
 def utc_now_iso() -> str:
     """Timestamp for ``Provenance.created_at``."""
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+#: Versions a stored bundle may carry and still be checked as written.
+#: Version 1 is not in this set: the library migration rewrites it to the
+#: selection-folder layout before it is treated as a current record.
+WRITTEN_SCHEMA_VERSIONS = (2, 3)
+
+
+def validate_written_record(data: Mapping[str, Any]) -> ResultRecord:
+    """Validate a bundle at the schema version stored in the file.
+
+    A version 2 record is accepted without an ``ensemble`` block. A version 3
+    record may include that block. This does not upgrade the record.
+    """
+    if not isinstance(data, Mapping):
+        raise TypeError("A stored result must be a JSON object")
+    version = int(data.get("schema_version", 1))
+    if version not in WRITTEN_SCHEMA_VERSIONS:
+        raise ValueError(
+            f"schema_version {version} is not validated in place. "
+            "Version 1 is upgraded by the v1 to v2 migration. "
+            f"Versions {WRITTEN_SCHEMA_VERSIONS[0]} and {WRITTEN_SCHEMA_VERSIONS[1]} "
+            "are validated as written."
+        )
+    record = ResultRecord.model_validate(data)
+    if int(record.schema_version) != version:
+        raise ValueError(
+            f"Validation changed schema_version from {version} to {record.schema_version}"
+        )
+    return record

@@ -80,6 +80,7 @@ _PROVENANCE_FIELDS = (
     ("pipeline_mode", "Pipeline mode"),
     ("ensemble_id", "Ensemble"),
     ("cotrained_outputs", "Co-trained outputs"),
+    ("sibling_ensembles", "Sibling ensembles"),
     ("selection_combines", "How the selection combines outputs"),
     ("potential", "Potential"),
     ("filter_criteria", "Filter criteria"),

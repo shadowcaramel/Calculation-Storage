@@ -13,6 +13,7 @@ library afterwards.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List
@@ -326,6 +327,79 @@ def _check_joint_ensemble(scan: ScanResult) -> List[LintIssue]:
     return issues
 
 
+def _check_written_schema(scan: ScanResult) -> List[LintIssue]:
+    """Validate version 2 and 3 files at the version stored on disk."""
+    from results_schema.models import validate_written_record
+
+    issues: List[LintIssue] = []
+    for record in scan.records:
+        written = record.written_schema_version
+        if written not in (2, 3):
+            continue
+        try:
+            raw = json.loads(record.path.read_text(encoding="utf-8"))
+            checked = validate_written_record(raw)
+        except Exception as exc:
+            issues.append(
+                LintIssue(
+                    "error",
+                    "written-schema",
+                    f"{record.path}: stored schema_version {written} did not validate: {exc}",
+                )
+            )
+            continue
+        if int(checked.schema_version) != written:
+            issues.append(
+                LintIssue(
+                    "error",
+                    "written-schema",
+                    f"{record.result_id} was stored as schema_version {written} "
+                    f"but validation read it as {checked.schema_version}.",
+                )
+            )
+    return issues
+
+
+def _check_listed_siblings(scan: ScanResult) -> List[LintIssue]:
+    """A multi-configuration run must name its other ensembles."""
+    grouped: Dict[str, List[Any]] = {}
+    for record in scan.records:
+        ensemble = record.data.get("ensemble") or {}
+        if ensemble.get("pipeline_mode") != "multi_configuration":
+            continue
+        run_dir = (record.data.get("provenance") or {}).get("run_dir")
+        if run_dir:
+            grouped.setdefault(str(run_dir), []).append(record)
+    issues: List[LintIssue] = []
+    for run_dir, records in grouped.items():
+        ids = {
+            (record.data.get("ensemble") or {}).get("ensemble_id")
+            for record in records
+        }
+        ids.discard(None)
+        if len(ids) < 2:
+            continue
+        for record in records:
+            ensemble = record.data.get("ensemble") or {}
+            own = ensemble.get("ensemble_id")
+            listed = {
+                item.get("ensemble_id")
+                for item in (ensemble.get("sibling_ensembles") or [])
+                if isinstance(item, dict)
+            }
+            missing = (ids - {own}) - listed
+            if missing:
+                issues.append(
+                    LintIssue(
+                        "error",
+                        "ensemble-siblings",
+                        f"{record.result_id} does not list the other ensembles "
+                        f"in run {run_dir}.",
+                    )
+                )
+    return issues
+
+
 def lint_library(library_root: Path, scan: ScanResult) -> List[LintIssue]:
     """Run every check and return the issues found, worst first."""
     issues: List[LintIssue] = []
@@ -338,6 +412,8 @@ def lint_library(library_root: Path, scan: ScanResult) -> List[LintIssue]:
     issues.extend(_check_schema_version(scan))
     issues.extend(_check_model_validity(scan))
     issues.extend(_check_joint_ensemble(scan))
+    issues.extend(_check_listed_siblings(scan))
+    issues.extend(_check_written_schema(scan))
 
     known_ids = {record.result_id for record in scan.records}
     issues.extend(

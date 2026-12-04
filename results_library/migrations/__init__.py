@@ -86,3 +86,4 @@ def apply_migrations(record: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str]]
 
 # Register built-in upgrades. Imported last so :func:`register` is defined.
 from . import v1_selection_folders as _v1_selection_folders  # noqa: E402,F401
+from . import v2_ensemble as _v2_ensemble  # noqa: E402,F401

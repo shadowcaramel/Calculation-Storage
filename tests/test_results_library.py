@@ -290,8 +290,8 @@ class TestMigrations:
         record = json.loads(_he6_record("stamp").to_json())
         upgraded, applied = apply_migrations(record)
         assert applied == []
-        assert upgraded["schema_version"] == 2
-        assert latest_version() == 2
+        assert upgraded["schema_version"] == 3
+        assert latest_version() == 3
 
     def test_v1_four_segment_id_gains_selection_folder(self):
         record = json.loads(_he6_record("2026-08-18_15-02-11").to_json())
@@ -300,8 +300,8 @@ class TestMigrations:
         record["schema_version"] = 1
         record["variant"].pop("cohort_hash", None)
         upgraded, applied = apply_migrations(record)
-        assert applied == ["v1->v2"]
-        assert upgraded["schema_version"] == 2
+        assert applied == ["v1->v2", "v2->v3"]
+        assert upgraded["schema_version"] == 3
         parts = upgraded["id"].split("/")
         assert len(parts) == 5
         assert parts[4].startswith("final_")
@@ -337,6 +337,31 @@ class TestMigrations:
         upgraded, applied = apply_migrations(record)
         assert applied == []
         assert upgraded["schema_version"] == 99
+
+    def test_v2_file_stays_v2_and_validates_as_v2(self, tmp_path):
+        from results_schema.models import validate_written_record
+
+        library = tmp_path / "v2"
+        record = _he6_record("2026-08-18_v2")
+        data = json.loads(record.to_json())
+        data["schema_version"] = 2
+        data.pop("ensemble", None)
+        checked = validate_written_record(data)
+        assert checked.schema_version == 2
+        assert checked.ensemble is None
+        _place(library, record)
+        path = next((library / "bundles").rglob("result.json"))
+        path.write_text(json.dumps(data), encoding="utf-8")
+        raw_before = path.read_text(encoding="utf-8")
+        frame, scan = build_catalog(library)
+        assert path.read_text(encoding="utf-8") == raw_before
+        assert scan.records[0].written_schema_version == 2
+        assert scan.records[0].migrations_applied == ["v2->v3"]
+        assert scan.records[0].data["schema_version"] == 3
+        assert "ensemble" not in scan.records[0].data
+        assert int(frame.iloc[0]["schema_version"]) == 3
+        issues = lint_library(library, scan)
+        assert not any(issue.kind == "written-schema" for issue in issues)
 
 
 # ---------------------------------------------------------------------------
@@ -1458,7 +1483,7 @@ class TestVendorSync:
             assert (vendor / name).exists(), name
         from results_schema.models import SCHEMA_VERSION
 
-        assert SCHEMA_VERSION == 2
+        assert SCHEMA_VERSION == 3
 
     def test_vendor_matches_pipeline_when_source_is_available(self):
         source = source_dir()
@@ -1691,4 +1716,70 @@ class TestJointEnsemble:
         _place(library, record)
         issues = lint_library(library, scan_bundles(library))
         assert any(issue.kind == "ensemble-output" for issue in issues)
+
+    def test_multi_configuration_bundles_list_their_siblings(self, tmp_path):
+        from results_library.ensembles import same_trained_network
+        from results_schema.models import EnsembleInfo, Provenance, SiblingEnsemble
+
+        library = tmp_path / "library"
+        shared = dict(
+            pipeline_mode="multi_configuration",
+            n_ensembles=2,
+            n_outputs=1,
+            topology=[2, 1],
+            selection_name="final",
+            selection_combines="this_output",
+        )
+        rp = ResultRecord.build(
+            subject=Subject.single("6Li", StateRecord(J2=2, parity="+", T2=0, index=1)),
+            observable=Observable(slug="rp", name="rp", units="fm"),
+            computed=_computed(median=2.43),
+            run_stamp="2026-12-04_rp",
+            provenance=Provenance(run_dir="one-run"),
+            ensemble=EnsembleInfo(
+                ensemble_id="2026-12-04_rp",
+                output_columns=["rp"],
+                sibling_ensembles=[
+                    SiblingEnsemble(
+                        config_name="rn/Nmax=[4,18]_hOmega=[8,40]",
+                        output_column="rn",
+                        ensemble_id="2026-12-04_rn",
+                        sheet="rn",
+                    )
+                ],
+                **shared,
+            ),
+        )
+        rn = ResultRecord.build(
+            subject=Subject.single("6Li", StateRecord(J2=2, parity="+", T2=0, index=1)),
+            observable=Observable(slug="rn", name="rn", units="fm"),
+            computed=_computed(median=2.42),
+            run_stamp="2026-12-04_rn",
+            provenance=Provenance(run_dir="one-run"),
+            ensemble=EnsembleInfo(
+                ensemble_id="2026-12-04_rn",
+                output_columns=["rn"],
+                sibling_ensembles=[
+                    SiblingEnsemble(
+                        config_name="rp/Nmax=[4,18]_hOmega=[8,40]",
+                        output_column="rp",
+                        ensemble_id="2026-12-04_rp",
+                        sheet="rp",
+                    )
+                ],
+                **shared,
+            ),
+        )
+        _place(library, rp)
+        _place(library, rn)
+        frame, _scan = build_catalog(library)
+        assert set(frame["sibling_ensembles"]) == {
+            "rn/Nmax=[4,18]_hOmega=[8,40]",
+            "rp/Nmax=[4,18]_hOmega=[8,40]",
+        }
+        assert not same_trained_network(frame.iloc[0], frame.iloc[1])
+        assert not any(
+            issue.kind == "ensemble-siblings"
+            for issue in lint_library(library, scan_bundles(library))
+        )
 

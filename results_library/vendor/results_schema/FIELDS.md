@@ -19,7 +19,13 @@ look it up here.
    was computed (uncertainty definition, aggregation, transition direction) is
    itself a field, so values from different months are never silently compared.
 
-Current version: **2**
+Current version: **3**
+
+Version 2 bundles stay on disk as version 2. They are validated at that version
+and do not need an ``ensemble`` block. The results library upgrades them in
+memory to version 3 when it builds a catalog (``v2->v3`` adds no fields and
+does not rewrite the file). Version 1 is still rewritten to the selection-folder
+layout by ``v1->v2``, then follows the same in-memory step to version 3.
 
 ---
 
@@ -142,17 +148,22 @@ snapshot does not describe how the old scripts trained.
 
 ## `ensemble`
 
+Introduced in schema version 3. A version 2 record has no ``ensemble`` block.
+That absence means one single-output ensemble. The in-memory upgrade to
+version 3 does not invent the block.
+
 | Field | Since | Retired | Type | Meaning |
 | --- | --- | --- | --- | --- |
-| `pipeline_mode` | 2 | | str | `single`, `multi_output`, or `multi_configuration`. Absent on older records, which are single-output bundles. |
-| `ensemble_id` | 2 | | str | Shared by every output column and selection set of one trained network in one run. The run stamp (`{time}_{cohort_hash}`). Joint outputs share it. Separate ensembles do not, even when they share a run directory. |
-| `n_ensembles` | 2 | | int | How many ensembles this pipeline run started. `1` for a joint network. |
-| `n_outputs` | 2 | | int | Output columns of this ensemble. `3` for a joint radii network, `1` for each ensemble of a multi-configuration run. |
-| `output_columns` | 2 | | list[str] | Columns co-trained in this network. The full list for `multi_output`. Only this bundle's column otherwise. |
-| `topology` | 2 | | list[int] | `[neural_network].topology`, including the output width. |
-| `selection_name` | 2 | | str | Selection set of this bundle, e.g. `final` or `rp`. |
-| `selection_require_all` | 2 | | list[str] | Columns that set required to be true together, copied from the selection spec. |
-| `selection_combines` | 2 | | str | `and_across_outputs` when the set required every co-trained output (`all_passed`). `this_output` when it required only this column (`all_passed_rp`, or the only output of a single ensemble). `all_models` for the unfiltered set. `custom` otherwise. |
+| `pipeline_mode` | 3 | | str | `single`, `multi_output`, or `multi_configuration`. |
+| `ensemble_id` | 3 | | str | New for every launch. The run stamp (`{time}_{cohort_hash}`). Shared by every output column and selection set of one trained network. Joint outputs share it. Separate ensembles do not, even in one run directory. |
+| `n_ensembles` | 3 | | int | How many ensembles this pipeline run started. `1` for a joint network. |
+| `n_outputs` | 3 | | int | Output columns of this ensemble. `3` for a joint radii network, `1` for each ensemble of a multi-configuration run. |
+| `output_columns` | 3 | | list[str] | Columns co-trained in this network. The full list for `multi_output`. Only this bundle's column otherwise. |
+| `topology` | 3 | | list[int] | `[neural_network].topology`, including the output width. |
+| `selection_name` | 3 | | str | Selection set of this bundle, e.g. `final` or `rp`. |
+| `selection_require_all` | 3 | | list[str] | Columns that set required to be true together, copied from the selection spec. |
+| `selection_combines` | 3 | | str | `and_across_outputs` when the set required every co-trained output (`all_passed`). `this_output` when it required only this column (`all_passed_rp`, or the only output of a single ensemble). `all_models` for the unfiltered set. `custom` otherwise. |
+| `sibling_ensembles` | 3 | | list[table] | The other ensembles of a `multi_configuration` run. Each entry has `config_name`, `output_column`, `ensemble_id`, and `sheet`. Empty for `single` and `multi_output`: joint columns are the same ensemble, not siblings. |
 
 This block is not part of `variant`, so it does not change `variant_hash` or
 `cohort_hash`. A reader must not treat two records with the same
