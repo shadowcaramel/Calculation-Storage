@@ -67,6 +67,7 @@ class ScannedRecord:
     path: Path
     data: Dict[str, Any]
     migrations_applied: List[str] = field(default_factory=list)
+    written_schema_version: int | None = None
 
     @property
     def bundle_dir(self) -> Path:
@@ -103,9 +104,15 @@ def scan_bundles(library_root: Path) -> ScanResult:
             result.unreadable.append(f"{path}: expected a JSON object")
             continue
 
+        written_version = int(data.get("schema_version", 1)) if isinstance(data, dict) else None
         data, applied = apply_migrations(data)
         result.records.append(
-            ScannedRecord(path=path, data=data, migrations_applied=applied)
+            ScannedRecord(
+                path=path,
+                data=data,
+                migrations_applied=applied,
+                written_schema_version=written_version,
+            )
         )
 
     return result
@@ -366,6 +373,19 @@ def flatten_record(
     row["selection_set"] = variant.get("selection_set")
     row["variant_hash"] = variant.get("variant_hash")
     row["cohort_hash"] = variant.get("cohort_hash")
+    ensemble = record.get("ensemble") or {}
+    row["pipeline_mode"] = ensemble.get("pipeline_mode")
+    row["ensemble_id"] = ensemble.get("ensemble_id")
+    row["n_ensembles"] = ensemble.get("n_ensembles")
+    row["n_outputs"] = ensemble.get("n_outputs")
+    row["cotrained_outputs"] = LIST_SEPARATOR.join(ensemble.get("output_columns") or [])
+    row["topology"] = LIST_SEPARATOR.join(str(item) for item in (ensemble.get("topology") or []))
+    row["selection_combines"] = ensemble.get("selection_combines")
+    row["sibling_ensembles"] = LIST_SEPARATOR.join(
+        str(item.get("config_name") or item.get("ensemble_id") or "")
+        for item in (ensemble.get("sibling_ensembles") or [])
+        if isinstance(item, dict)
+    )
     row["run_datetime"] = run_datetime_sort_key(row.get("run_stamp"))
     row["run_date_label"] = format_run_date_label(row.get("run_stamp"))
     row["config_name"] = variant.get("config_name")

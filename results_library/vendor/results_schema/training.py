@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Additional terms under GPLv3 section 7(b): see NOTICE.
 """
 Training setup stored next to a result: the learning rate and its schedule.
 
@@ -20,6 +22,7 @@ LR_SCHEDULE_PARAMETERS: Dict[str, tuple] = {
     "cosine_decay_warmup": ("decay_steps", "warmup_steps", "alpha"),
     "cosine_decay_restarts": ("first_decay_steps", "t_mul", "m_mul", "alpha"),
     "peak_envelope": ("first_decay_steps", "m_mul"),
+    "exact_peak_envelope": ("first_decay_steps", "t_mul", "m_mul", "alpha"),
 }
 
 _LR_SCHEDULE_NAMES = {
@@ -28,6 +31,7 @@ _LR_SCHEDULE_NAMES = {
     "cosine_decay_warmup": "cosine decay with warm-up",
     "cosine_decay_restarts": "cosine restarts",
     "peak_envelope": "peak envelope",
+    "exact_peak_envelope": "exact peak envelope",
 }
 
 

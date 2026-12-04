@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Additional terms under GPLv3 section 7(b): see NOTICE.
 """
 The result contract shared by the pipeline and the results library.
 
@@ -66,7 +68,7 @@ from results_schema.slugs import (
 from results_schema.training import lr_schedule_label, training_from_config
 
 #: Bumped only when a stored record's meaning changes; see FIELDS.md.
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 __all__ = [
     "SCHEMA_VERSION",

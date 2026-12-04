@@ -13,6 +13,7 @@ library afterwards.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List
@@ -277,6 +278,141 @@ def _check_model_validity(scan: ScanResult) -> List[LintIssue]:
     return issues
 
 
+def _check_joint_ensemble(scan: ScanResult) -> List[LintIssue]:
+    """Sibling outputs of one joint network must agree, and name themselves."""
+    issues: List[LintIssue] = []
+    groups: Dict[str, List[tuple]] = {}
+    for record in scan.records:
+        ensemble = record.data.get("ensemble") or {}
+        if ensemble.get("pipeline_mode") != "multi_output":
+            continue
+        observable = (record.data.get("observable") or {})
+        name = observable.get("name") or observable.get("slug")
+        columns = tuple(ensemble.get("output_columns") or [])
+        if name and columns and name not in columns:
+            issues.append(
+                LintIssue(
+                    "error",
+                    "ensemble-output",
+                    f"{record.result_id} is a joint output {name!r} but the "
+                    f"co-trained columns are {list(columns)}.",
+                )
+            )
+        ensemble_id = ensemble.get("ensemble_id")
+        if not ensemble_id:
+            issues.append(
+                LintIssue(
+                    "warning",
+                    "ensemble-id",
+                    f"{record.result_id} is multi_output but has no ensemble id, "
+                    "so a reader cannot keep its co-trained outputs together.",
+                )
+            )
+            continue
+        groups.setdefault(str(ensemble_id), []).append(
+            (record.result_id, columns, tuple(ensemble.get("topology") or []))
+        )
+    for ensemble_id, members in groups.items():
+        column_sets = {item[1] for item in members}
+        topologies = {item[2] for item in members}
+        if len(column_sets) > 1 or len(topologies) > 1:
+            issues.append(
+                LintIssue(
+                    "error",
+                    "ensemble-mismatch",
+                    f"Joint ensemble {ensemble_id} disagrees on co-trained "
+                    f"columns or topology across {len(members)} bundles.",
+                )
+            )
+    return issues
+
+
+def _check_written_schema(scan: ScanResult) -> List[LintIssue]:
+    """Validate version 2 and 3 files at the version stored on disk."""
+    from results_schema.models import validate_written_record
+
+    issues: List[LintIssue] = []
+    for record in scan.records:
+        written = record.written_schema_version
+        if written not in (2, 3):
+            continue
+        try:
+            raw = json.loads(record.path.read_text(encoding="utf-8"))
+            checked = validate_written_record(raw)
+        except Exception as exc:
+            issues.append(
+                LintIssue(
+                    "error",
+                    "written-schema",
+                    f"{record.path}: stored schema_version {written} did not validate: {exc}",
+                )
+            )
+            continue
+        if int(checked.schema_version) != written:
+            issues.append(
+                LintIssue(
+                    "error",
+                    "written-schema",
+                    f"{record.result_id} was stored as schema_version {written} "
+                    f"but validation read it as {checked.schema_version}.",
+                )
+            )
+    return issues
+
+
+def _launch_key(ensemble_id: str) -> str:
+    """Timestamp shared by every ensemble id from one launch.
+
+    ``provenance.run_dir`` is only a directory name and can collide across
+    launches. The run-stamp base cannot.
+    """
+    from results_schema.slugs import split_run_stamp
+
+    base, digest = split_run_stamp(ensemble_id)
+    return base if digest else ensemble_id
+
+
+def _check_listed_siblings(scan: ScanResult) -> List[LintIssue]:
+    """A multi-configuration launch must name its other ensembles."""
+    grouped: Dict[str, List[Any]] = {}
+    for record in scan.records:
+        ensemble = record.data.get("ensemble") or {}
+        if ensemble.get("pipeline_mode") != "multi_configuration":
+            continue
+        ensemble_id = ensemble.get("ensemble_id")
+        if not ensemble_id:
+            continue
+        grouped.setdefault(_launch_key(str(ensemble_id)), []).append(record)
+    issues: List[LintIssue] = []
+    for launch, records in grouped.items():
+        ids = {
+            (record.data.get("ensemble") or {}).get("ensemble_id")
+            for record in records
+        }
+        ids.discard(None)
+        if len(ids) < 2:
+            continue
+        for record in records:
+            ensemble = record.data.get("ensemble") or {}
+            own = ensemble.get("ensemble_id")
+            listed = {
+                item.get("ensemble_id")
+                for item in (ensemble.get("sibling_ensembles") or [])
+                if isinstance(item, dict)
+            }
+            missing = (ids - {own}) - listed
+            if missing:
+                issues.append(
+                    LintIssue(
+                        "error",
+                        "ensemble-siblings",
+                        f"{record.result_id} does not list the other ensembles "
+                        f"from launch {launch}.",
+                    )
+                )
+    return issues
+
+
 def lint_library(library_root: Path, scan: ScanResult) -> List[LintIssue]:
     """Run every check and return the issues found, worst first."""
     issues: List[LintIssue] = []
@@ -288,6 +424,9 @@ def lint_library(library_root: Path, scan: ScanResult) -> List[LintIssue]:
     issues.extend(_check_conflicting_isospin(scan))
     issues.extend(_check_schema_version(scan))
     issues.extend(_check_model_validity(scan))
+    issues.extend(_check_joint_ensemble(scan))
+    issues.extend(_check_listed_siblings(scan))
+    issues.extend(_check_written_schema(scan))
 
     known_ids = {record.result_id for record in scan.records}
     issues.extend(
