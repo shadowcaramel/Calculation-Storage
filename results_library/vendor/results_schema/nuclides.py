@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Additional terms under GPLv3 section 7(b): see NOTICE.
 """
 Nuclide parsing for result identity.
 

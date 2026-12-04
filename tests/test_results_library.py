@@ -1603,3 +1603,92 @@ class TestChangesAndPapers:
         assert not (library / "site" / "index.html").exists()
         assert not (library / "index.html").exists()
         assert not (library / "catalog.parquet").exists()
+
+
+class TestJointEnsemble:
+    def test_old_records_stay_valid_and_joint_outputs_share_one_network(self, tmp_path):
+        from results_library.ensembles import same_trained_network
+        from results_schema.models import EnsembleInfo
+
+        library = tmp_path / "library"
+        old = _he6_record("2026-08-18_old")
+        assert old.ensemble is None
+        _place(library, old)
+        joint = EnsembleInfo(
+            pipeline_mode="multi_output",
+            ensemble_id="2026-12-03_10-06-12_abcd1234",
+            n_ensembles=1,
+            n_outputs=3,
+            output_columns=["rp", "rn", "rm"],
+            topology=[2, 10, 10, 10, 3],
+            selection_name="final",
+            selection_require_all=["all_passed"],
+            selection_combines="and_across_outputs",
+        )
+        rp = ResultRecord.build(
+            subject=Subject.single("6Li", StateRecord(J2=2, parity="+", T2=0, index=1)),
+            observable=Observable(slug="rp", name="rp", units="fm"),
+            computed=_computed(median=2.43),
+            run_stamp=joint.ensemble_id,
+            ensemble=joint,
+        )
+        rn = ResultRecord.build(
+            subject=Subject.single("6Li", StateRecord(J2=2, parity="+", T2=0, index=1)),
+            observable=Observable(slug="rn", name="rn", units="fm"),
+            computed=_computed(median=2.42),
+            run_stamp=joint.ensemble_id,
+            ensemble=joint,
+        )
+        baseline = ResultRecord.build(
+            subject=Subject.single("6Li", StateRecord(J2=2, parity="+", T2=0, index=1)),
+            observable=Observable(slug="rp", name="rp", units="fm"),
+            computed=_computed(median=2.40),
+            run_stamp="2026-12-04_baseline_ffff0000",
+            ensemble=EnsembleInfo(
+                pipeline_mode="single",
+                ensemble_id="2026-12-04_baseline_ffff0000",
+                n_ensembles=1,
+                n_outputs=1,
+                output_columns=["rp"],
+                topology=[2, 10, 10, 10, 1],
+                selection_name="final",
+                selection_combines="this_output",
+            ),
+        )
+        _place(library, rp)
+        _place(library, rn)
+        _place(library, baseline)
+        frame, _scan = build_catalog(library)
+        modes = dict(zip(frame["observable"], frame["pipeline_mode"]))
+        assert modes["Erel"] is None or pd.isna(modes["Erel"])
+        joint_rows = frame[frame["pipeline_mode"] == "multi_output"]
+        assert set(joint_rows["cotrained_outputs"]) == {"rp; rn; rm"}
+        assert joint_rows["ensemble_id"].nunique() == 1
+        assert same_trained_network(joint_rows.iloc[0], joint_rows.iloc[1])
+        rp_rows = frame[frame["observable"] == "rp"]
+        assert not same_trained_network(rp_rows.iloc[0], rp_rows.iloc[1])
+        issues = lint_library(library, scan_bundles(library))
+        assert not any(issue.kind.startswith("ensemble") for issue in issues)
+
+    def test_lint_rejects_a_joint_bundle_that_drops_its_column(self, tmp_path):
+        from results_schema.models import EnsembleInfo
+
+        library = tmp_path / "library"
+        record = ResultRecord.build(
+            subject=Subject.single("6Li", StateRecord(J2=2, parity="+", T2=0, index=1)),
+            observable=Observable(slug="rm", name="rm", units="fm"),
+            computed=_computed(median=2.41),
+            run_stamp="2026-12-03_joint",
+            ensemble=EnsembleInfo(
+                pipeline_mode="multi_output",
+                ensemble_id="2026-12-03_joint",
+                n_ensembles=1,
+                n_outputs=2,
+                output_columns=["rp", "rn"],
+                selection_combines="and_across_outputs",
+            ),
+        )
+        _place(library, record)
+        issues = lint_library(library, scan_bundles(library))
+        assert any(issue.kind == "ensemble-output" for issue in issues)
+

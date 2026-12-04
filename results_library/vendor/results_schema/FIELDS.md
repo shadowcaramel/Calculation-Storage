@@ -132,13 +132,33 @@ collide, so the reference feeds both the observable slug and `variant_hash`.
 | Field | Since | Retired | Type | Meaning |
 | --- | --- | --- | --- | --- |
 | `learning_rate` | 2 | | float | `[training].learning_rate`: the constant rate, or the initial rate of a schedule. |
-| `lr_schedule` | 2 | | table | `type` is `constant` when `[training.lr_schedule]` is disabled or `type = "none"`, otherwise that `type` (`cosine_decay`, `cosine_decay_warmup`, `cosine_decay_restarts`, `peak_envelope`). The remaining keys are the parameters that type reads, copied from the config (`decay_steps`, `warmup_steps`, `first_decay_steps`, `t_mul`, `m_mul`, `alpha`). A parameter left to the pipeline default is omitted. |
+| `lr_schedule` | 2 | | table | `type` is `constant` when `[training.lr_schedule]` is disabled or `type = "none"`, otherwise that `type` (`cosine_decay`, `cosine_decay_warmup`, `cosine_decay_restarts`, `peak_envelope`, `exact_peak_envelope`). The remaining keys are the parameters that type reads, copied from the config (`decay_steps`, `warmup_steps`, `first_decay_steps`, `t_mul`, `m_mul`, `alpha`). A parameter left to the pipeline default is omitted. |
 
 Two runs that differ only in learning-rate schedule share `variant_hash` and
 `cohort_hash`; this block is what tells them apart. It is kept off `variant`
 for the same reason as `lineage`: identical physics setups keep one
 fingerprint across runs. Not written for `legacy` lineage, whose config
 snapshot does not describe how the old scripts trained.
+
+## `ensemble`
+
+| Field | Since | Retired | Type | Meaning |
+| --- | --- | --- | --- | --- |
+| `pipeline_mode` | 2 | | str | `single`, `multi_output`, or `multi_configuration`. Absent on older records, which are single-output bundles. |
+| `ensemble_id` | 2 | | str | Shared by every output column and selection set of one trained network in one run. The run stamp (`{time}_{cohort_hash}`). Joint outputs share it. Separate ensembles do not, even when they share a run directory. |
+| `n_ensembles` | 2 | | int | How many ensembles this pipeline run started. `1` for a joint network. |
+| `n_outputs` | 2 | | int | Output columns of this ensemble. `3` for a joint radii network, `1` for each ensemble of a multi-configuration run. |
+| `output_columns` | 2 | | list[str] | Columns co-trained in this network. The full list for `multi_output`. Only this bundle's column otherwise. |
+| `topology` | 2 | | list[int] | `[neural_network].topology`, including the output width. |
+| `selection_name` | 2 | | str | Selection set of this bundle, e.g. `final` or `rp`. |
+| `selection_require_all` | 2 | | list[str] | Columns that set required to be true together, copied from the selection spec. |
+| `selection_combines` | 2 | | str | `and_across_outputs` when the set required every co-trained output (`all_passed`). `this_output` when it required only this column (`all_passed_rp`, or the only output of a single ensemble). `all_models` for the unfiltered set. `custom` otherwise. |
+
+This block is not part of `variant`, so it does not change `variant_hash` or
+`cohort_hash`. A reader must not treat two records with the same
+`ensemble_id` and `pipeline_mode = multi_output` as independent calculations:
+they are columns of one network. A `single` or `multi_configuration` record
+is one output of its own network.
 
 ## `provenance`
 

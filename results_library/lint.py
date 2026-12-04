@@ -277,6 +277,55 @@ def _check_model_validity(scan: ScanResult) -> List[LintIssue]:
     return issues
 
 
+def _check_joint_ensemble(scan: ScanResult) -> List[LintIssue]:
+    """Sibling outputs of one joint network must agree, and name themselves."""
+    issues: List[LintIssue] = []
+    groups: Dict[str, List[tuple]] = {}
+    for record in scan.records:
+        ensemble = record.data.get("ensemble") or {}
+        if ensemble.get("pipeline_mode") != "multi_output":
+            continue
+        observable = (record.data.get("observable") or {})
+        name = observable.get("name") or observable.get("slug")
+        columns = tuple(ensemble.get("output_columns") or [])
+        if name and columns and name not in columns:
+            issues.append(
+                LintIssue(
+                    "error",
+                    "ensemble-output",
+                    f"{record.result_id} is a joint output {name!r} but the "
+                    f"co-trained columns are {list(columns)}.",
+                )
+            )
+        ensemble_id = ensemble.get("ensemble_id")
+        if not ensemble_id:
+            issues.append(
+                LintIssue(
+                    "warning",
+                    "ensemble-id",
+                    f"{record.result_id} is multi_output but has no ensemble id, "
+                    "so a reader cannot keep its co-trained outputs together.",
+                )
+            )
+            continue
+        groups.setdefault(str(ensemble_id), []).append(
+            (record.result_id, columns, tuple(ensemble.get("topology") or []))
+        )
+    for ensemble_id, members in groups.items():
+        column_sets = {item[1] for item in members}
+        topologies = {item[2] for item in members}
+        if len(column_sets) > 1 or len(topologies) > 1:
+            issues.append(
+                LintIssue(
+                    "error",
+                    "ensemble-mismatch",
+                    f"Joint ensemble {ensemble_id} disagrees on co-trained "
+                    f"columns or topology across {len(members)} bundles.",
+                )
+            )
+    return issues
+
+
 def lint_library(library_root: Path, scan: ScanResult) -> List[LintIssue]:
     """Run every check and return the issues found, worst first."""
     issues: List[LintIssue] = []
@@ -288,6 +337,7 @@ def lint_library(library_root: Path, scan: ScanResult) -> List[LintIssue]:
     issues.extend(_check_conflicting_isospin(scan))
     issues.extend(_check_schema_version(scan))
     issues.extend(_check_model_validity(scan))
+    issues.extend(_check_joint_ensemble(scan))
 
     known_ids = {record.result_id for record in scan.records}
     issues.extend(

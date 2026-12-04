@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Additional terms under GPLv3 section 7(b): see NOTICE.
 """
 The result contract: pydantic models for one stored calculation result.
 
@@ -368,6 +370,31 @@ class Training(_Base):
         return cls(**data) if data else None
 
 
+class EnsembleInfo(_Base):
+    """Where this number sits among the networks that produced it.
+
+    Not on :class:`Variant`, so it does not change hashes. Older records omit
+    it; readers treat a missing block as one single-output ensemble.
+
+    ``ensemble_id`` is shared by every output and selection set of one trained
+    network in one run. Joint ``rp``, ``rn``, and ``rm`` therefore carry the
+    same id and ``output_columns``. Three separate ensembles do not.
+    ``selection_combines`` says whether this selection set required every
+    co-trained output (``and_across_outputs``) or only this column
+    (``this_output``).
+    """
+
+    pipeline_mode: Optional[str] = None
+    ensemble_id: Optional[str] = None
+    n_ensembles: Optional[int] = None
+    n_outputs: Optional[int] = None
+    output_columns: List[str] = Field(default_factory=list)
+    topology: List[int] = Field(default_factory=list)
+    selection_name: Optional[str] = None
+    selection_require_all: List[str] = Field(default_factory=list)
+    selection_combines: Optional[str] = None
+
+
 # ---------------------------------------------------------------------------
 # The record
 # ---------------------------------------------------------------------------
@@ -387,6 +414,7 @@ class ResultRecord(_Base):
     status: Status = "probing"
     lineage: Lineage = "modern"
     training: Optional[Training] = None
+    ensemble: Optional[EnsembleInfo] = None
     available: List[str] = Field(default_factory=list)
     artifacts: Dict[str, str] = Field(default_factory=dict)
     column_labels: Dict[str, Dict[str, Any]] = Field(default_factory=dict)
@@ -430,6 +458,7 @@ class ResultRecord(_Base):
         lineage: Lineage = "modern",
         selection_stamp: Optional[str] = None,
         training: Optional[Training] = None,
+        ensemble: Optional[EnsembleInfo] = None,
     ) -> "ResultRecord":
         """Assemble a record, deriving ``id`` and ``family`` from the identity."""
         path_slug = observable_path_slug or observable.slug
@@ -457,6 +486,7 @@ class ResultRecord(_Base):
             status=status,
             lineage=normalize_lineage(lineage),  # type: ignore[arg-type]
             training=training,
+            ensemble=ensemble,
             available=list(available or []),
             artifacts=dict(artifacts or {}),
             column_labels={

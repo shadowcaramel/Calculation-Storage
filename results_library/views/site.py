@@ -77,6 +77,10 @@ def _stat_fields() -> tuple[tuple[str, str, Optional[str], Optional[str]], ...]:
 _PROVENANCE_FIELDS = (
     ("run_stamp", "Run"),
     ("selection_set", "Selection set"),
+    ("pipeline_mode", "Pipeline mode"),
+    ("ensemble_id", "Ensemble"),
+    ("cotrained_outputs", "Co-trained outputs"),
+    ("selection_combines", "How the selection combines outputs"),
     ("potential", "Potential"),
     ("filter_criteria", "Filter criteria"),
     ("config_name", "Configuration"),
@@ -102,6 +106,18 @@ _PROVENANCE_FIELDS = (
 
 #: Optional muted note under a provenance value. Keys match ``_PROVENANCE_FIELDS``.
 _PROVENANCE_HINTS = {
+    "selection_set": (
+        "Which filtered subset of the ensemble this number uses."
+    ),
+    "cotrained_outputs": (
+        "Outputs of this same trained network. When pipeline mode is "
+        "multi_output, these columns are not independent calculations."
+    ),
+    "pipeline_mode": (
+        "single is one ensemble and one output. multi_output is one ensemble "
+        "with several outputs. multi_configuration is several ensembles, each "
+        "with one output."
+    ),
     "variant_hash": (
         "Fingerprint of the setup (bounds, filters, selection, reference "
         "convention), not of this run. Identical setups share it, whatever "
