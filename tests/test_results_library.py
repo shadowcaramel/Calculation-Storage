@@ -1783,3 +1783,71 @@ class TestJointEnsemble:
             for issue in lint_library(library, scan_bundles(library))
         )
 
+    def test_same_directory_name_does_not_merge_two_launches(self, tmp_path):
+        from results_schema.models import EnsembleInfo, Provenance, SiblingEnsemble
+
+        library = tmp_path / "library"
+
+        def _pair(stamp: str, left: str, right: str):
+            shared = dict(
+                pipeline_mode="multi_configuration",
+                n_ensembles=2,
+                n_outputs=1,
+                selection_combines="this_output",
+            )
+            first_id = f"{stamp}_{left}"
+            second_id = f"{stamp}_{right}"
+            return (
+                ResultRecord.build(
+                    subject=Subject.single(
+                        "6Li", StateRecord(J2=2, parity="+", T2=0, index=1)
+                    ),
+                    observable=Observable(slug="rp", name="rp", units="fm"),
+                    computed=_computed(median=2.4),
+                    run_stamp=first_id,
+                    provenance=Provenance(run_dir="run"),
+                    ensemble=EnsembleInfo(
+                        ensemble_id=first_id,
+                        output_columns=["rp"],
+                        sibling_ensembles=[
+                            SiblingEnsemble(
+                                config_name="rn/bounds",
+                                output_column="rn",
+                                ensemble_id=second_id,
+                                sheet="rn",
+                            )
+                        ],
+                        **shared,
+                    ),
+                ),
+                ResultRecord.build(
+                    subject=Subject.single(
+                        "6Li", StateRecord(J2=2, parity="+", T2=0, index=1)
+                    ),
+                    observable=Observable(slug="rn", name="rn", units="fm"),
+                    computed=_computed(median=2.4),
+                    run_stamp=second_id,
+                    provenance=Provenance(run_dir="run"),
+                    ensemble=EnsembleInfo(
+                        ensemble_id=second_id,
+                        output_columns=["rn"],
+                        sibling_ensembles=[
+                            SiblingEnsemble(
+                                config_name="rp/bounds",
+                                output_column="rp",
+                                ensemble_id=first_id,
+                                sheet="rp",
+                            )
+                        ],
+                        **shared,
+                    ),
+                ),
+            )
+
+        for record in _pair("2026-12-04_12-00-00", "aaaaaaa1", "bbbbbbb2"):
+            _place(library, record)
+        for record in _pair("2026-12-05_12-00-00", "ccccccc3", "ddddddd4"):
+            _place(library, record)
+        issues = lint_library(library, scan_bundles(library))
+        assert not any(issue.kind == "ensemble-siblings" for issue in issues)
+

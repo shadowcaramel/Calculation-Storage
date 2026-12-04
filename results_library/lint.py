@@ -360,18 +360,31 @@ def _check_written_schema(scan: ScanResult) -> List[LintIssue]:
     return issues
 
 
+def _launch_key(ensemble_id: str) -> str:
+    """Timestamp shared by every ensemble id from one launch.
+
+    ``provenance.run_dir`` is only a directory name and can collide across
+    launches. The run-stamp base cannot.
+    """
+    from results_schema.slugs import split_run_stamp
+
+    base, digest = split_run_stamp(ensemble_id)
+    return base if digest else ensemble_id
+
+
 def _check_listed_siblings(scan: ScanResult) -> List[LintIssue]:
-    """A multi-configuration run must name its other ensembles."""
+    """A multi-configuration launch must name its other ensembles."""
     grouped: Dict[str, List[Any]] = {}
     for record in scan.records:
         ensemble = record.data.get("ensemble") or {}
         if ensemble.get("pipeline_mode") != "multi_configuration":
             continue
-        run_dir = (record.data.get("provenance") or {}).get("run_dir")
-        if run_dir:
-            grouped.setdefault(str(run_dir), []).append(record)
+        ensemble_id = ensemble.get("ensemble_id")
+        if not ensemble_id:
+            continue
+        grouped.setdefault(_launch_key(str(ensemble_id)), []).append(record)
     issues: List[LintIssue] = []
-    for run_dir, records in grouped.items():
+    for launch, records in grouped.items():
         ids = {
             (record.data.get("ensemble") or {}).get("ensemble_id")
             for record in records
@@ -394,7 +407,7 @@ def _check_listed_siblings(scan: ScanResult) -> List[LintIssue]:
                         "error",
                         "ensemble-siblings",
                         f"{record.result_id} does not list the other ensembles "
-                        f"in run {run_dir}.",
+                        f"from launch {launch}.",
                     )
                 )
     return issues
