@@ -15,6 +15,7 @@ malformed bundle is reported by the lint pass instead of aborting the build.
 
 from __future__ import annotations
 
+import configparser
 import json
 import logging
 import sqlite3
@@ -153,13 +154,25 @@ def _read_snapshot(bundle_dir: Path) -> Optional[Dict[str, Any]]:
         return None
 
 
+# Legacy cluster jobs store the cut in ``config.ini``, not in the modern
+# ``[preprocessing.data_selecting.minimum_filter]`` block. The training and
+# post-processing scripts read it only from the energy section and drop energy
+# rows with ħΩ to the left of the Eabs minimum at each Nmax. Radius rows are
+# never cut, even when the same file's energy flag is true.
+_LEGACY_ENERGY_SECTION = "Data pre-processing parameters for E"
+_LEGACY_CONFIG_NAME = "config.ini"
+_ENERGY_CHANNEL_SLUGS = frozenset({"Eabs", "E"})
+
+
 def _minimum_filter_from_snapshot(data: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
     """Whether the ħΩ-of-energy-minimum cut was applied, from the frozen config.
 
     This is not stored on ``variant`` (that would change result hashes). Every
     captured bundle already carries ``config_snapshot.toml``, so the catalog
     reads it. No snapshot means the fields stay unset and the detail page omits
-    the row.
+    the row. A legacy ini is applied later, in :func:`_legacy_minimum_filter`:
+    a legacy snapshot has no modern filter block, and treating that absence as
+    off is what made ``cut_on_min = True`` show up as Off.
     """
     empty: Dict[str, Any] = {
         "minimum_filter_enabled": None,
@@ -197,6 +210,88 @@ def _minimum_filter_from_snapshot(data: Optional[Mapping[str, Any]]) -> Dict[str
         "minimum_filter_independent_var": (
             str(filt["independent_var"]) if filt.get("independent_var") else None
         ),
+    }
+
+
+def _legacy_config_path(bundle_dir: Path, record: Mapping[str, Any]) -> Optional[Path]:
+    """Pinned ``config.ini``, from the artifact name or the usual filename."""
+    artifacts = record.get("artifacts") or {}
+    name = artifacts.get("legacy_config") if isinstance(artifacts, Mapping) else None
+    if isinstance(name, str) and name.strip():
+        path = Path(bundle_dir) / name
+        if path.is_file():
+            return path
+    path = Path(bundle_dir) / _LEGACY_CONFIG_NAME
+    return path if path.is_file() else None
+
+
+def _legacy_channel(
+    record: Mapping[str, Any],
+    snapshot: Optional[Mapping[str, Any]],
+) -> Optional[str]:
+    """``energy`` or ``radius`` when this result's training channel is known.
+
+    An explicit ``legacy_slot`` wins. Eabs with no slot is still the energy
+    dataframe: the old cut looks up the ``Eabs`` column.
+    """
+    candidates: List[Any] = []
+    provenance = record.get("provenance") or {}
+    if isinstance(provenance, Mapping):
+        check = provenance.get("provenance_check")
+        if isinstance(check, Mapping):
+            candidates.append(check.get("legacy_slot"))
+    if isinstance(snapshot, Mapping):
+        candidates.append(snapshot.get("legacy_slot"))
+    for raw in candidates:
+        if isinstance(raw, str) and raw.strip().lower() in ("energy", "radius"):
+            return raw.strip().lower()
+    observable = record.get("observable") or {}
+    slug = ""
+    if isinstance(observable, Mapping):
+        slug = str(observable.get("slug") or observable.get("name") or "").strip()
+    if slug in _ENERGY_CHANNEL_SLUGS:
+        return "energy"
+    return None
+
+
+def _legacy_minimum_filter(
+    record: Mapping[str, Any],
+    snapshot: Optional[Mapping[str, Any]],
+    bundle_dir: Path,
+) -> Optional[Dict[str, Any]]:
+    """Minimum-filter fields from a legacy ``config.ini``, or ``None`` to skip.
+
+    ``None`` leaves the snapshot's reading in place. That covers modern-style
+    legacy captures that froze ``minimum_filter`` in ``config_snapshot.toml``
+    and never pinned an ini.
+    """
+    path = _legacy_config_path(bundle_dir, record)
+    if path is None:
+        return None
+    channel = _legacy_channel(record, snapshot)
+    if channel is None:
+        return None
+    if channel == "radius":
+        return {
+            "minimum_filter_enabled": False,
+            "minimum_filter_output": None,
+            "minimum_filter_keep_direction": None,
+            "minimum_filter_group_by": None,
+            "minimum_filter_independent_var": None,
+        }
+    try:
+        parser = configparser.ConfigParser(interpolation=None)
+        parser.read_string(path.read_text(encoding="utf-8"))
+        enabled = parser.getboolean(_LEGACY_ENERGY_SECTION, "cut_on_min")
+    except (OSError, UnicodeError, configparser.Error, ValueError) as exc:
+        logger.warning("Could not read cut_on_min from %s: %s", path, exc)
+        return None
+    return {
+        "minimum_filter_enabled": enabled,
+        "minimum_filter_output": "Eabs",
+        "minimum_filter_keep_direction": "right",
+        "minimum_filter_group_by": "Nmax",
+        "minimum_filter_independent_var": "hOmega",
     }
 
 
@@ -402,7 +497,12 @@ def flatten_record(
     row["nmax_range"] = _bounds_range(row, "Nmax")
     row["homega_range"] = _bounds_range(row, "hOmega")
     snapshot = _read_snapshot(scanned.bundle_dir)
-    row.update(_minimum_filter_from_snapshot(snapshot))
+    minimum_filter = _minimum_filter_from_snapshot(snapshot)
+    if row["lineage"] == "legacy":
+        legacy_filter = _legacy_minimum_filter(record, snapshot, scanned.bundle_dir)
+        if legacy_filter is not None:
+            minimum_filter = legacy_filter
+    row.update(minimum_filter)
     row.update(_training_columns(record, snapshot, row["lineage"]))
 
     # Reference

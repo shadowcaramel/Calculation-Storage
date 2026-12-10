@@ -338,17 +338,10 @@ _MINIMUM_FILTER_HINT = (
 
 
 def _minimum_filter_value(row: Mapping[str, Any]) -> str:
-    """Plain-language On/Off line for the data-selection table."""
-    from results_schema.labels import axis_unicode, observable_unicode
-
+    """On or Off. The ? hint next to the label explains the cut."""
     if not row.get("minimum_filter_enabled"):
         return "Off"
-    output = row.get("minimum_filter_output")
-    obs = observable_unicode(str(output), column_labels=None) if output else "energy"
-    independent = axis_unicode(str(row.get("minimum_filter_independent_var") or "hOmega"))
-    group = axis_unicode(str(row.get("minimum_filter_group_by") or "Nmax"))
-    relation = "≤" if row.get("minimum_filter_keep_direction") == "left" else "≥"
-    return f"On — keep {independent} {relation} the {obs} minimum at each {group}"
+    return "On"
 
 
 def _data_selection_rows(

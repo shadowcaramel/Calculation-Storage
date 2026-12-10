@@ -890,8 +890,9 @@ class TestSite:
         on = _page_for(enabled=True)
         assert "Data selection" in on
         assert "Minimum filter" in on
-        assert "On — keep" in on
-        assert "minimum at each" in on
+        assert ">On</td>" in on
+        assert "On — keep" not in on
+        assert "Usually on for" in on
 
         off = _page_for(enabled=False)
         assert "Minimum filter" in off
@@ -899,7 +900,104 @@ class TestSite:
 
         skipped = _page_for(enabled=True, selecting=False)
         assert "Minimum filter" in skipped
-        assert "On — keep" not in skipped
+        assert ">On</td>" not in skipped
+
+    def test_legacy_cut_on_min_sets_minimum_filter(self, tmp_path):
+        """Pinned legacy ini, not the modern snapshot block, decides the row.
+
+        ``cut_on_min`` is read from ``[Data pre-processing parameters for E]``
+        and drops energy points to the left of the Eabs minimum. The same flag
+        does not filter a radius result. A legacy capture with no ini still
+        uses its modern-style snapshot.
+        """
+        pytest.importorskip("jinja2")
+        from results_library.views.site import build_site
+
+        library = tmp_path / "legacy-cut"
+        library.mkdir()
+
+        def _ini(*, enabled: bool) -> str:
+            flag = "True" if enabled else "False"
+            return (
+                "[Data pre-processing parameters for E]\n"
+                f"cut_on_min = {flag}\n"
+                "[Data pre-processing parameters for R]\n"
+                "min_nmax = 0\n"
+            )
+
+        def _legacy(stamp: str, *, slot: str | None, slug: str = "Erel"):
+            provenance = Provenance(source_workbook="legacy.xlsx")
+            if slot:
+                provenance = Provenance(provenance_check={"legacy_slot": slot})
+            return ResultRecord.build(
+                subject=Subject.single(
+                    "6He", StateRecord(J2=0, parity="+", T2=2, index=2)
+                ),
+                observable=Observable(slug=slug, name=slug, units="MeV"),
+                computed=_computed(),
+                run_stamp=stamp,
+                lineage="legacy",
+                provenance=provenance,
+                available=["histogram"],
+                artifacts={"histogram_plot": "histogram.png"},
+            )
+
+        cases = {
+            "energy-on": (_legacy("energy-on", slot="energy"), _ini(enabled=True), True),
+            "energy-off": (_legacy("energy-off", slot="energy"), _ini(enabled=False), False),
+            "radius-on": (_legacy("radius-on", slot="radius"), _ini(enabled=True), False),
+            "eabs-on": (_legacy("eabs-on", slot=None, slug="Eabs"), _ini(enabled=True), True),
+        }
+        for _name, (record, ini, _expected) in cases.items():
+            _place(
+                library,
+                record,
+                files={
+                    "histogram.png": _PLOT,
+                    "config.ini": ini,
+                    "config_snapshot.toml": 'lineage = "legacy"\n',
+                },
+            )
+        snapshot_only = _he6_record("snapshot-on", lineage="legacy")
+        _place(
+            library,
+            snapshot_only,
+            files={
+                "histogram.png": _PLOT,
+                "config_snapshot.toml": _min_filter_snapshot(enabled=True),
+            },
+        )
+
+        frame, _ = build_catalog(library)
+        by_stamp = {str(row["run_stamp"]): row for _, row in frame.iterrows()}
+
+        def _page(row) -> str:
+            site = build_site(library, frame)
+            path = site / "results" / (str(row["id"]).replace("/", "__") + ".html")
+            return path.read_text(encoding="utf-8")
+
+        energy_on = by_stamp["energy-on"]
+        assert bool(energy_on["minimum_filter_enabled"]) is True
+        assert energy_on["minimum_filter_output"] == "Eabs"
+        assert energy_on["minimum_filter_keep_direction"] == "right"
+        page = _page(energy_on)
+        assert "Minimum filter" in page
+        assert ">On</td>" in page
+        assert "On — keep" not in page
+        assert ">Off</td>" not in page
+
+        assert bool(by_stamp["energy-off"]["minimum_filter_enabled"]) is False
+        assert ">Off</td>" in _page(by_stamp["energy-off"])
+
+        assert bool(by_stamp["radius-on"]["minimum_filter_enabled"]) is False
+        radius_page = _page(by_stamp["radius-on"])
+        assert "Minimum filter" in radius_page
+        assert ">On</td>" not in radius_page
+
+        assert bool(by_stamp["eabs-on"]["minimum_filter_enabled"]) is True
+        assert ">On</td>" in _page(by_stamp["eabs-on"])
+
+        assert bool(by_stamp["snapshot-on"]["minimum_filter_enabled"]) is True
 
     def test_schedule_arms_are_labelled_and_kept_apart(self, tmp_path):
         pytest.importorskip("jinja2")
