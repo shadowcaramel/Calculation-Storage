@@ -48,6 +48,7 @@ layout by ``v1->v2``, then follows the same in-memory step to version 3.
 | `available` | 1 | | list[str] | Which artifact kinds actually exist, so views only offer real downloads. |
 | `artifacts` | 1 | | table | Artifact key to filename, relative to the bundle directory. |
 | `column_labels` | 1 | | table | Display forms for input columns and observables, copied from `[postprocessing.prediction_plots.labels]` at capture. Each entry has `display`, `unicode`, optional `latex` and `unit`. Views use these so HTML shows `ħΩ` rather than `hOmega`. Older records lack this table; the catalog then applies the schema defaults. |
+| `extrapolation_b` | 3 | | table | Optional absolute-energy companion. Absent when Extrapolation B did not run. Does not replace `computed`, which stays the ensemble result. Scalars and provenance only; the curve is the compact CSV and the plot Parquet. See below. |
 
 ## `subject`
 
@@ -188,6 +189,44 @@ is one output of its own network.
 
 Nothing in `provenance` is scraped from inside a workbook; these come from the
 config the pipeline already reads.
+
+## `extrapolation_b`
+
+Optional. Written by the pipeline bundle capture when `[extrapolation_b].enabled`
+is true and that configuration produced a solve for the same output column.
+ANN `computed` and ANN artifacts are unchanged.
+
+| Field | Since | Retired | Type | Meaning |
+| --- | --- | --- | --- | --- |
+| `method` | 3 | | str | `three_point_exponential`. |
+| `quoted_hOmega` | 3 | | float | Selected frequency, in MeV. Blank when the window is empty. |
+| `quoted_E_inf` | 3 | | float | \(E_\infty\) at that frequency, in MeV. |
+| `selection_rule` | 3 | | str | `at_or_above_variational_minimum`, `gap_minimum`, or `selected_homega`. |
+| `at_or_above_variational_minimum` | 3 | | bool | Whether the at-or-above cut was on. |
+| `homega_min`, `homega_max` | 3 | | float | Inclusive selection bounds, in MeV. Absent when that side is the full grid. |
+| `variational_hOmega` | 3 | | float | Minimum of the largest space, in MeV. |
+| `signed_delta` | 3 | | float | \(E_\infty\)(lower) − \(E_\infty\)(upper) at `quoted_hOmega`, in MeV. Blank when that frequency is missing on the lower triplet or the selected fit is not valid. |
+| `absolute_delta` | 3 | | float | Magnitude of `signed_delta`, in MeV. |
+| `window_mev` | 3 | | float | Full width of the \(E_\infty\) window, in MeV. Default 8. |
+| `window_center` | 3 | | str | `variational_minimum`. |
+| `window_half_range` | 3 | | float | Half the \(E_\infty\) spread inside the window, in MeV. |
+| `gap_fraction` | 3 | | float | Dimensionless fraction. Default 0.2. |
+| `gap_fraction_term` | 3 | | float | `gap_fraction` times \(\|E(N_{\max})-E_\infty\|\) at the selected frequency, in MeV. |
+| `broader_uncertainty` | 3 | | float | Maximum of the three terms, in MeV. Blank unless all three exist. |
+| `fit_valid` | 3 | | bool | Whether the selected three-point fit is valid. |
+| `supported` | 3 | | bool | Whether the method checks all passed. |
+| `nmax` | 3 | | list[float] | Upper triplet. |
+| `lower_nmax` | 3 | | list[float] | Previous triplet. Absent when there is none. |
+| `nucleus`, `potential` | 3 | | str | Echo of `[identity]`, when that table is enabled. |
+| `source_workbook`, `source_sheet` | 3 | | str | Prepared workbook basename and sheet. |
+
+Artifact keys, relative to the bundle directory: `extrapolation_b_plot`,
+`extrapolation_b_successive_plot` when a previous triplet exists,
+`extrapolation_b_data` (the plot Parquet, unchanged aside from nullable
+`distance`: null on raw rows and \(\|E(N_{\max})-E_\infty\|\) on extrapolation
+rows), `extrapolation_b_curve_csv` (file `extrapolation_b_<column>_curve.csv`,
+columns `hOmega`, `E_inf`, `selected` only), and `extrapolation_b_record`
+(the same scalar object as this table, without a config snapshot).
 
 ## `annotations.toml` (human layer, not part of `result.json`)
 

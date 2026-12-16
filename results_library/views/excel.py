@@ -20,6 +20,7 @@ from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
+from results_library.catalog import standalone_extrapolation_b
 from results_schema.labels import axis_unicode
 from results_schema.nuclides import nucleus_sort_key
 
@@ -52,10 +53,19 @@ _COLUMNS: tuple[tuple[str, str], ...] = (
     ("Variant", "variant_hash"),
 )
 
-_LINK_COLUMNS: tuple[tuple[str, str], ...] = (
-    ("Plot", "artifact_histogram_plot"),
-    ("Data", "artifact_histogram_data"),
-    ("CSV", "artifact_histogram_data_csv"),
+_LINK_COLUMNS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Plot", ("artifact_histogram_plot", "artifact_extrapolation_b_plot")),
+    ("Data", ("artifact_histogram_data", "artifact_extrapolation_b_data")),
+    ("CSV", (
+        "artifact_histogram_data_csv",
+        "artifact_extrapolation_b_curve_csv",
+    )),
+)
+
+#: Trailing columns, added on a nucleus sheet that actually has Extrapolation B.
+_EXB_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("Extrapolation B E∞", "exb_quoted_E_inf"),
+    ("Selected ħΩ", "exb_quoted_hOmega"),
 )
 
 
@@ -117,11 +127,15 @@ def build_workbook(
     workbook.remove(workbook.active)
     used_names: set[str] = set()
 
-    headers = [header for header, _ in _COLUMNS] + [header for header, _ in _LINK_COLUMNS] + ["Details"]
+    base_headers = (
+        [header for header, _ in _COLUMNS]
+        + [header for header, _ in _LINK_COLUMNS]
+        + ["Details"]
+    )
 
     if frame.empty:
         sheet = workbook.create_sheet(_safe_sheet_name("results", used_names))
-        sheet.append(headers)
+        sheet.append(base_headers)
         _style_header(sheet, Font, Alignment)
         note = (
             "No results to show."
@@ -137,6 +151,8 @@ def build_workbook(
         )
         for nucleus in ordered_nuclei:
             rows = frame.loc[frame["nucleus"] == nucleus]
+            extra = _EXB_COLUMNS if _sheet_has_extrapolation_b(rows) else ()
+            headers = base_headers + [header for header, _ in extra]
             sheet = workbook.create_sheet(_safe_sheet_name(str(nucleus), used_names))
             sheet.append(headers)
             _style_header(sheet, Font, Alignment)
@@ -155,7 +171,7 @@ def build_workbook(
                 else rows
             )
             for _, record in ordered.iterrows():
-                _append_row(sheet, record, library_root, get_column_letter)
+                _append_row(sheet, record, extra)
 
             _autosize(sheet, get_column_letter)
             sheet.freeze_panes = "A2"
@@ -181,9 +197,36 @@ def _style_header(sheet, Font, Alignment) -> None:
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
 
-def _append_row(sheet, record, library_root: Path, get_column_letter) -> None:
+def _sheet_has_extrapolation_b(rows: pd.DataFrame) -> bool:
+    if rows.empty:
+        return False
+    if "exb_quoted_E_inf" in rows.columns and rows["exb_quoted_E_inf"].notna().any():
+        return True
+    if "selection_set" in rows.columns and (rows["selection_set"] == "extrapolation_b").any():
+        return True
+    if "uncertainty_method" not in rows.columns:
+        return False
+    return rows["uncertainty_method"].fillna("").astype(str).str.startswith("extrapolation_b").any()
+
+
+def _first_present(record, keys: tuple[str, ...]) -> Any:
+    """First artifact path that exists. Histogram keys come before B keys."""
+    for key in keys:
+        value = _clean(record.get(key))
+        if value:
+            return value
+    return None
+
+
+def _append_row(sheet, record, extra: tuple[tuple[str, str], ...]) -> None:
+    standalone = standalone_extrapolation_b(record)
     values = []
     for _, key in _COLUMNS:
+        # The median column stays an ensemble median. Standalone B stores E∞
+        # in that field for the schema, and shows it in the trailing column.
+        if standalone and key == "median":
+            values.append(None)
+            continue
         value = _clean(record.get(key))
         if key == "observable_label" and not value:
             value = _clean(record.get("observable"))
@@ -192,8 +235,8 @@ def _append_row(sheet, record, library_root: Path, get_column_letter) -> None:
     row_index = sheet.max_row
 
     column = len(_COLUMNS) + 1
-    for label, key in _LINK_COLUMNS:
-        target = _clean(record.get(key))
+    for label, keys in _LINK_COLUMNS:
+        target = _first_present(record, keys)
         cell = sheet.cell(row=row_index, column=column)
         if target:
             # Relative to the workbook, which sits at the library root, so links
@@ -210,6 +253,14 @@ def _append_row(sheet, record, library_root: Path, get_column_letter) -> None:
         cell.value = "open"
         cell.hyperlink = f"site\\results\\{page}"
         cell.style = "Hyperlink"
+    column += 1
+
+    for _, key in extra:
+        value = _clean(record.get(key))
+        cell = sheet.cell(row=row_index, column=column, value=value)
+        if key in ("exb_quoted_E_inf", "exb_quoted_hOmega") and value is not None:
+            cell.number_format = "0.000" if key == "exb_quoted_E_inf" else "0.0"
+        column += 1
 
     for offset, (_, key) in enumerate(_COLUMNS, start=1):
         if key in ("median", "err_low", "err_high"):

@@ -102,6 +102,31 @@ class TestHeadline:
         ]
         assert headline_ids(rows) == {"legacy-a", "modern-a", "other"}
 
+    def test_standalone_extrapolation_b_cannot_replace_an_ensemble_head(self):
+        rows = [
+            _row(id="ann", selection_set="final", status="probing", uncertainty_method="IQR"),
+            _row(
+                id="pinned-b",
+                selection_set="extrapolation_b",
+                status="published",
+                headline=True,
+                uncertainty_method="extrapolation_b_uncertainty_unavailable",
+                run_datetime="2026-12-16T09:00:00",
+            ),
+        ]
+        assert headline_ids(rows) == {"ann"}
+
+    def test_standalone_extrapolation_b_can_head_a_family_with_no_ensemble(self):
+        rows = [
+            _row(
+                id="only-b",
+                selection_set="extrapolation_b",
+                status="probing",
+                family="17C/3_2p-T5_2-n1/Eabs",
+            )
+        ]
+        assert headline_ids(rows) == {"only-b"}
+
     def test_per_potential_heads_each_potential(self):
         rows = [
             _row(id="d16", potential="Daejeon16", status="published"),

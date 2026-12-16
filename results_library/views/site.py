@@ -22,7 +22,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional
 import pandas as pd
 
 from results_library.annotations import STATUSES
-from results_library.catalog import LIST_SEPARATOR
+from results_library.catalog import LIST_SEPARATOR, standalone_extrapolation_b
 from results_library.changelog import ChangeEntry, load_changelog, newest_first
 from results_library.comparisons import (
     ComparisonFigure,
@@ -36,6 +36,7 @@ from results_library.views.latex import (
     latex_table,
     tsv_table,
 )
+from results_schema.labels import axis_latex, axis_unicode
 from results_schema.nuclides import nucleus_sort_key
 from results_schema.slugs import LINEAGES, normalize_lineage
 
@@ -438,13 +439,21 @@ def _bound_signature(
 
 
 def _cohort_key(row: Mapping[str, Any]) -> str:
-    """One trained ensemble: same run, family, potential, and training bounds."""
-    return "|".join((
+    """One trained ensemble: same run, family, potential, and training bounds.
+
+    A standalone Extrapolation B bundle gets its own key, including its id, so
+    it never shares selection tabs with an ANN ensemble or with another B run.
+    """
+    parts = [
         str(row.get("run_dir") or ""),
         str(row.get("family") or ""),
         str(row.get("potential") or ""),
         repr(_bound_signature(row)),
-    ))
+    ]
+    if standalone_extrapolation_b(row):
+        parts.append("extrapolation_b")
+        parts.append(str(row.get("id") or ""))
+    return "|".join(parts)
 
 
 def _nmax_scan_key(row: Mapping[str, Any]) -> str:
@@ -495,15 +504,19 @@ def _main_table_rows(rows: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
 
     out: List[Dict[str, Any]] = []
     for group in grouped.values():
-        names = {_selection_name(row) for row in group}
+        ensemble_rows = [row for row in group if not standalone_extrapolation_b(row)]
+        # Standalone Extrapolation B stays off the index when the family already
+        # has an ensemble result, so it cannot sit in the median column beside it.
+        pool = ensemble_rows if ensemble_rows else group
+        names = {_selection_name(row) for row in pool}
         if "" in names or _HEADLINE_SELECTION in names:
-            out.extend(row for row in group if _is_main_table_row(row))
+            out.extend(row for row in pool if _is_main_table_row(row))
         elif _FALLBACK_HEADLINE in names:
             out.extend(
-                row for row in group if _selection_name(row) == _FALLBACK_HEADLINE
+                row for row in pool if _selection_name(row) == _FALLBACK_HEADLINE
             )
         else:
-            out.extend(group)
+            out.extend(pool)
     return out
 
 
@@ -1154,9 +1167,8 @@ class SiteBuilder:
 
             plots, artifacts = self._collect_artifacts(row, page_path)
             stats = [
-                (label, latex, _format_number(row.get(key)), hint)
-                for key, label, latex, hint in _stat_fields()
-                if row.get(key) is not None
+                (label, latex, _format_number(value), hint)
+                for label, latex, value, hint in _stat_entries(row)
             ]
             data_selection = _data_selection_rows(row)
             training = _training_rows(row)
@@ -1293,7 +1305,7 @@ class SiteBuilder:
         for stem in _ordered_plot_stems(row, plot_stems):
             target = by_key[f"{stem}_plot"]
             data = by_key.get(f"{stem}_data")
-            csv_path = by_key.get(f"{stem}_data_csv")
+            csv_path = _plot_csv(by_key, stem)
             plots.append(
                 {
                     "name": Path(target).name,
@@ -1315,7 +1327,85 @@ _PLOT_CAPTIONS = {
     "energy_minima_vs_nmax": "Energy minima vs Nmax",
     "predictions_at_nmax300": "Predictions at Nmax = 300",
     "ensemble_validation_loss": "Ensemble validation loss",
+    "extrapolation_b": "Extrapolation B",
+    "extrapolation_b_successive": "Extrapolation B, successive triplets",
 }
+
+
+def _plot_csv(by_key: Mapping[str, str], stem: str) -> Optional[str]:
+    """CSV next to a plot.
+
+    ``{stem}_data_csv`` is a copy of the plot table. ``{stem}_curve_csv`` is the
+    compact Extrapolation B curve (hOmega, E_inf, selected), used when that
+    copy is not present.
+    """
+    return by_key.get(f"{stem}_data_csv") or by_key.get(f"{stem}_curve_csv")
+
+
+def _stat_entries(
+    row: Mapping[str, Any],
+) -> List[tuple[str, Optional[str], Any, Optional[str]]]:
+    """``(label, math label, raw value, hint)`` for one result's value table.
+
+    An ANN row, including one that also carries Extrapolation B artifacts, keeps
+    the ensemble labels. A standalone B row's required ``median`` is the quoted
+    energy, so it is labeled E∞ and the quartile fields are not shown.
+    """
+    standalone = standalone_extrapolation_b(row)
+    entries: List[tuple[str, Optional[str], Any, Optional[str]]] = []
+    for key, label, latex, hint in _stat_fields():
+        value = row.get(key)
+        if value is None:
+            continue
+        try:
+            if pd.isna(value):
+                continue
+        except (TypeError, ValueError):
+            pass
+        if standalone and key == "median":
+            label = "E∞"
+            latex = r"E_{\infty}"
+            hint = (
+                "Quoted Extrapolation B energy. Stored in median because that "
+                "field is required. Not an ensemble median."
+            )
+        if standalone and key in (
+            "err_low", "err_high", "Q1", "Q3", "IQR", "N_models",
+            "homega_aggregation", "KDE_mode", "HDR_low", "HDR_high",
+        ):
+            continue
+        entries.append((label, latex, value, hint))
+    if not standalone:
+        return entries
+    selected = row.get("exb_quoted_hOmega")
+    if selected is not None:
+        try:
+            missing = pd.isna(selected)
+        except (TypeError, ValueError):
+            missing = False
+        if not missing:
+            hw = axis_unicode("hOmega")
+            hw_tex = axis_latex("hOmega", wrap=False)
+            entries.append((
+                f"{hw} selected",
+                rf"{hw_tex}\ \text{{selected}}",
+                selected,
+                "ħΩ where the quoted energy was taken.",
+            ))
+    delta = row.get("exb_signed_delta")
+    if delta is not None:
+        try:
+            missing = pd.isna(delta)
+        except (TypeError, ValueError):
+            missing = False
+        if not missing:
+            entries.append((
+                "Signed Δ",
+                None,
+                delta,
+                "Lower-triplet E∞ minus upper-triplet E∞ at the selected ħΩ.",
+            ))
+    return entries
 
 
 def _plot_caption(stem: str) -> str:

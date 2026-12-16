@@ -431,6 +431,9 @@ class ResultRecord(_Base):
     available: List[str] = Field(default_factory=list)
     artifacts: Dict[str, str] = Field(default_factory=dict)
     column_labels: Dict[str, Dict[str, Any]] = Field(default_factory=dict)
+    # Optional. Present only when Extrapolation B ran for this absolute energy.
+    # Scalars and provenance live here. The plot Parquet stays a curve table.
+    extrapolation_b: Optional[Dict[str, Any]] = None
 
     @field_validator("lineage", mode="before")
     @classmethod

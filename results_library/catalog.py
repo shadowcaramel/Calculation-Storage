@@ -41,6 +41,22 @@ CATALOG_TABLE = "results"
 #: and a single string keeps the parquet and SQLite views identical.
 LIST_SEPARATOR = "; "
 
+#: ``selection_set`` that marks a bundle which is Extrapolation B and nothing else.
+STANDALONE_EXTRAPOLATION_B = "extrapolation_b"
+
+
+def standalone_extrapolation_b(row: Mapping[str, Any]) -> bool:
+    """True when this result is Extrapolation B alone, not an ANN bundle with B attached.
+
+    Mixed captures keep the ANN selection set and an ensemble uncertainty method
+    (``IQR`` or ``std``). Either of the markers below means the median is the
+    quoted energy only because the record requires ``median``.
+    """
+    if str(row.get("selection_set") or "").strip() == STANDALONE_EXTRAPOLATION_B:
+        return True
+    method = str(row.get("uncertainty_method") or "").strip()
+    return method.startswith("extrapolation_b")
+
 
 def _stored_file_entries(value: Any) -> List[Dict[str, Any]]:
     """Normalize a StoredFile or a list of them into dicts."""
@@ -540,6 +556,19 @@ def flatten_record(
         row["provenance_check_detail"] = check.get("detail")
         row["provenance_check_n_rows"] = check.get("n_rows")
         row["provenance_check_n_rows_matched"] = check.get("n_rows_matched")
+
+    extrapolation = record.get("extrapolation_b")
+    if isinstance(extrapolation, dict):
+        row["exb_method"] = extrapolation.get("method")
+        row["exb_quoted_hOmega"] = extrapolation.get("quoted_hOmega")
+        row["exb_quoted_E_inf"] = extrapolation.get("quoted_E_inf")
+        row["exb_selection_rule"] = extrapolation.get("selection_rule")
+        row["exb_signed_delta"] = extrapolation.get("signed_delta")
+        row["exb_absolute_delta"] = extrapolation.get("absolute_delta")
+        row["exb_fit_valid"] = extrapolation.get("fit_valid")
+        nmax = extrapolation.get("nmax")
+        if isinstance(nmax, (list, tuple)):
+            row["exb_nmax"] = LIST_SEPARATOR.join(str(item) for item in nmax)
 
     # Human layer wins over the record's default status.
     row.update(merge_annotation(record, annotations.get(result_id, {})))

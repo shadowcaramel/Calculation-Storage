@@ -25,6 +25,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 
 import pandas as pd
 
+from results_library.catalog import standalone_extrapolation_b
 from results_library.comparisons import load_comparisons
 from results_library.views.latex import latex_table, tsv_table
 from results_library.views.site import (
@@ -39,11 +40,14 @@ from results_library.views.site import (
     _library_files,
     _ordered_plot_stems,
     _plot_caption,
+    _plot_csv,
     _provenance_href,
     _split_joined,
+    _stat_entries,
     _stat_fields,
     _strip_dollars,
 )
+from results_schema.labels import axis_latex, axis_unicode
 from results_schema.nuclides import nucleus_sort_key, parse_nuclide
 from results_schema.slugs import normalize_lineage
 
@@ -102,6 +106,9 @@ def headline_ids(rows: Iterable[Mapping[str, Any]], *, per_potential: bool = Fal
     then the newest run. When several results in a family are pinned, the
     same order breaks the tie. With ``per_potential``, each potential within a
     family gets its own head, for views filtered to one potential.
+
+    Standalone Extrapolation B is skipped while the family still has any other
+    result, so a newer, published, or pinned B bundle cannot replace that head.
     """
     groups: Dict[tuple[str, ...], List[Mapping[str, Any]]] = {}
     for row in rows:
@@ -125,7 +132,14 @@ def headline_ids(rows: Iterable[Mapping[str, Any]], *, per_potential: bool = Fal
         )
 
     # ``min`` keeps the first of equal keys, so ties go to the newest run.
-    return {str(min(newest_first(group), key=order).get("id")) for group in groups.values()}
+    # Standalone Extrapolation B cannot outrank an ensemble result in the same
+    # family, including when it is newer, published, or pinned.
+    chosen = set()
+    for group in groups.values():
+        ensemble_rows = [row for row in group if not standalone_extrapolation_b(row)]
+        pool = ensemble_rows if ensemble_rows else group
+        chosen.add(str(min(newest_first(pool), key=order).get("id")))
+    return chosen
 
 
 def _number(value: Any) -> Optional[float]:
@@ -168,7 +182,7 @@ def _plots(row: Mapping[str, Any]) -> List[Dict[str, Any]]:
                 "caption": _plot_caption(stem),
                 "href": _short(target, bundle),
                 "image": Path(target).suffix.lower() in _IMAGE_SUFFIXES,
-                "csv": _short(by_key.get(f"{stem}_data_csv"), bundle),
+                "csv": _short(_plot_csv(by_key, stem), bundle),
             }
         )
     return plots
@@ -204,6 +218,17 @@ def _provenance(row: Mapping[str, Any]) -> List[List[Any]]:
 def _hints() -> Dict[str, str]:
     """Field explanations by label, shared by every row."""
     hints = {label: hint for _key, label, _latex, hint in _stat_fields() if hint}
+    hints["E∞"] = (
+        "Quoted Extrapolation B energy. Stored in median because that "
+        "field is required. Not an ensemble median."
+    )
+    hints["Signed Δ"] = (
+        "Lower-triplet E∞ minus upper-triplet E∞ at the selected ħΩ. "
+        "Absent when there is no second triplet."
+    )
+    hints[f"{axis_unicode('hOmega')} selected"] = (
+        "ħΩ where the quoted Extrapolation B energy was taken."
+    )
     labels = dict(_PROVENANCE_FIELDS)
     hints.update({labels[key]: hint for key, hint in _PROVENANCE_HINTS.items() if key in labels})
     sample = {"nmax_range": "x", "homega_range": "x", "minimum_filter_enabled": True}
@@ -214,6 +239,10 @@ def _hints() -> Dict[str, str]:
 def _label_tex() -> Dict[str, str]:
     """KaTeX source for labels that carry math (Nmax, ħΩ), keyed by the Unicode label."""
     found = {label: latex for _key, label, latex, _hint in _stat_fields() if latex}
+    found["E∞"] = r"E_{\infty}"
+    found[f"{axis_unicode('hOmega')} selected"] = (
+        axis_latex("hOmega", wrap=False) + r"\ \text{selected}"
+    )
     sample = {"nmax_range": "x", "homega_range": "x"}
     found.update({label: latex for label, latex, _value, _hint in _data_selection_rows(sample) if latex})
     return found
@@ -221,8 +250,6 @@ def _label_tex() -> Dict[str, str]:
 
 def _axes() -> Dict[str, Dict[str, str]]:
     """The training-window axes, as the classic site labels them."""
-    from results_schema.labels import axis_latex, axis_unicode
-
     return {
         axis: {"latex": axis_latex(axis, wrap=False), "label": axis_unicode(axis)}
         for axis in ("Nmax", "hOmega")
@@ -311,10 +338,10 @@ def export_row(
     ]
     out["plots"] = _plots(row)
     out["files"] = _files(row)
+    out["exb_standalone"] = standalone_extrapolation_b(row)
     out["stats"] = [
-        [label, _format_number(row.get(key))]
-        for key, label, _latex, _hint in _stat_fields()
-        if _clean(row.get(key)) is not None
+        [label, _format_number(value)]
+        for label, _latex, value, _hint in _stat_entries(row)
     ]
     out["selection"] = [[label, value] for label, _latex, value, _hint in _data_selection_rows(row)]
     out["provenance"] = _provenance(row)
