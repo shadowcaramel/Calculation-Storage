@@ -204,7 +204,7 @@ _EXB_BLOCK = {
     "energy_column": "Eabs",
     "quoted_hOmega": 18.0,
     "quoted_E_inf": -112.34924828446657,
-    "selection_rule": "gap_minimum",
+    "selection_rule": "at_or_above_variational_minimum",
     "at_or_above_variational_minimum": True,
     "relation_to_variational_minimum": "above",
     "nmax": [2, 4, 6],
@@ -2058,74 +2058,64 @@ class TestJointEnsemble:
 # Extrapolation B: mixed attachment vs standalone
 # ---------------------------------------------------------------------------
 
+def _c17_result(observable: str, median: float, run_stamp: str) -> ResultRecord:
+    return ResultRecord.build(
+        subject=Subject.single(
+            "17C", StateRecord(J2=3, parity="+", T2=5, index=1)
+        ),
+        observable=Observable(slug=observable, name=observable, units="MeV"),
+        computed=_computed(median=median),
+        run_stamp=run_stamp,
+        variant=Variant(
+            selection_set="final",
+            bounds={"Nmax": [2, 6], "hOmega": [10, 40]},
+            potential="Daejeon16",
+        ),
+        provenance=Provenance(run_dir="ann-run", source_sheet="(3_2+,5_2)(1)"),
+        status="working",
+    )
+
+
+def _write_state_record(library: Path, *, j2: int, index: int, slug: str) -> None:
+    directory = (
+        library / "bundles" / "modern" / "17C" / slug / "extrapolation_b" / "2026-12-16_09-00-00"
+    )
+    directory.mkdir(parents=True)
+    payload = {
+        "schema_version": 3,
+        "record_kind": "state_extrapolation_b",
+        "nucleus": "17C",
+        "state": {"J2": j2, "parity": "+", "T2": 5, "index": index},
+        "potential": "Daejeon16",
+        "run_stamp": "2026-12-16_09-00-00",
+        "lineage": "modern",
+        "provenance": {
+            "energy_column": "Eabs",
+            "source_workbook": "17C Dj16 Eabs long.xlsx",
+            "source_sheet": f"({j2}/2+,5/2)({index})",
+            "run_dir": "17C-exb",
+        },
+        "extrapolation_b": dict(_EXB_BLOCK),
+        "available": ["extrapolation_b"],
+        "artifacts": {
+            "extrapolation_b_plot": "extrapolation_b_Eabs.jpg",
+            "extrapolation_b_data": "extrapolation_b_Eabs.parquet",
+            "extrapolation_b_curve_csv": "extrapolation_b_Eabs_curve.csv",
+        },
+    }
+    (directory / "extrapolation_b.json").write_text(
+        json.dumps(payload), encoding="utf-8"
+    )
+    (directory / "extrapolation_b_Eabs.jpg").write_bytes(b"\xff\xd8")
+    (directory / "extrapolation_b_Eabs.parquet").write_bytes(b"pq")
+    (directory / "extrapolation_b_Eabs_curve.csv").write_text(
+        "hOmega,E_inf,selected\n18,-112.34924828446657,true\n",
+        encoding="utf-8",
+    )
+
+
 class TestExtrapolationB:
-    def test_standalone_17c_id_uses_the_eabs_family(self):
-        record = ResultRecord.build(
-            subject=Subject.single(
-                "17C", StateRecord(J2=3, parity="+", T2=5, index=1)
-            ),
-            observable=Observable(slug="Eabs", name="Eabs", units="MeV"),
-            computed=Computed(
-                median=_EXB_BLOCK["quoted_E_inf"],
-                Nmax_final=6,
-                uncertainty_method="extrapolation_b_uncertainty_unavailable",
-            ),
-            run_stamp="2026-12-16_09-00-00_abcdef12",
-            variant=Variant(
-                selection_set="extrapolation_b",
-                bounds={"Nmax": [2, 6], "hOmega": [10, 40]},
-                potential="Daejeon16",
-                config_name="extrapolation_b",
-            ),
-        )
-        assert record.id.startswith(
-            "17C/3_2p-T5_2-n1/Eabs/2026-12-16_09-00-00_abcdef12/extrapolation_b_"
-        )
-        assert record.family == "17C/3_2p-T5_2-n1/Eabs"
-
-    def test_mixed_keeps_the_ensemble_median_and_standalone_uses_e_inf(self, tmp_path):
-        library = tmp_path / "exb"
-        library.mkdir()
-        mixed = _mixed_ann_with_b()
-        standalone = _standalone_b()
-        _place(library, mixed, files=_b_files())
-        _place(library, standalone, files=_b_files())
-        library.joinpath("annotations.toml").write_text(
-            f'["{standalone.id}"]\nstatus = "published"\nheadline = true\n',
-            encoding="utf-8",
-        )
-
-        frame, scan = build_catalog(library)
-        by_id = {row["id"]: row for _, row in frame.iterrows()}
-        ann = by_id[mixed.id]
-        alone = by_id[standalone.id]
-
-        assert ann["median"] == pytest.approx(2.639)
-        assert ann["uncertainty_method"] == "IQR"
-        assert ann["selection_set"] == "23_loss_straight_ns"
-        assert ann["run_dir"] == "shared-run"
-        assert ann["pipeline_mode"] == "single"
-        assert ann["exb_quoted_E_inf"] == pytest.approx(_EXB_BLOCK["quoted_E_inf"])
-        assert ann["median"] != pytest.approx(ann["exb_quoted_E_inf"])
-        assert ann["artifact_histogram_plot"].endswith("histogram.png")
-        assert ann["artifact_extrapolation_b_curve_csv"].endswith(
-            "extrapolation_b_Eabs_curve.csv"
-        )
-
-        assert alone["median"] == pytest.approx(_EXB_BLOCK["quoted_E_inf"])
-        assert alone["exb_quoted_E_inf"] == pytest.approx(alone["median"])
-        assert alone["selection_set"] == "extrapolation_b"
-        assert alone["N_models"] is None or pd.isna(alone["N_models"])
-        assert alone["err_low"] is None or pd.isna(alone["err_low"])
-        assert alone["pipeline_mode"] is None or pd.isna(alone["pipeline_mode"])
-        assert alone["status"] == "published"
-        assert bool(alone["headline"]) is True
-
-        issues = lint_library(library, scan)
-        assert not any(issue.kind == "missing-artifact" for issue in issues)
-        assert not any(issue.kind == "duplicate-id" for issue in issues)
-
-    def test_views_keep_ann_labels_and_do_not_rank_standalone_first(self, tmp_path):
+    def test_state_record_is_not_a_result_and_is_shared_by_observables(self, tmp_path):
         pytest.importorskip("jinja2")
         pytest.importorskip("openpyxl")
         from openpyxl import load_workbook
@@ -2134,82 +2124,64 @@ class TestExtrapolationB:
         from results_library.views.excel import build_workbook
         from results_library.views.site import build_site
 
-        library = tmp_path / "exb-views"
+        library = tmp_path / "state-exb"
         library.mkdir()
-        mixed = _mixed_ann_with_b()
-        standalone = _standalone_b()
-        _place(library, mixed, files=_b_files())
-        _place(library, standalone, files=_b_files())
-        library.joinpath("annotations.toml").write_text(
-            f'["{standalone.id}"]\nstatus = "published"\nheadline = true\n',
-            encoding="utf-8",
-        )
-        frame, _ = build_catalog(library)
-        assert headline_ids(frame.to_dict(orient="records")) == {mixed.id}
+        eabs = _with_extrapolation_b(_c17_result("Eabs", 1.5, "2026-08-18_15-02-11"))
+        ethr = _c17_result("Ethr", 4.25, "2026-08-18_16-00-00")
+        _place(library, eabs, files=_b_files())
+        _place(library, ethr, files={"histogram.png": _PLOT, "histogram.parquet": b"pq", "histogram.csv": _CSV})
+        _write_state_record(library, j2=3, index=1, slug="3_2p-T5_2-n1")
+        _write_state_record(library, j2=5, index=1, slug="5_2p-T5_2-n1")
+
+        frame, scan = build_catalog(library)
+        assert set(frame["observable"]) == {"Eabs", "Ethr"}
+        assert set(frame["selection_set"]) == {"final"}
+        eabs_row = frame.loc[frame["observable"] == "Eabs"].iloc[0]
+        assert eabs_row["median"] == pytest.approx(1.5)
+        assert eabs_row["exb_quoted_E_inf"] == pytest.approx(_EXB_BLOCK["quoted_E_inf"])
+        assert eabs_row["median"] != pytest.approx(eabs_row["exb_quoted_E_inf"])
+        assert "extrapolation_b" not in set(frame["id"].str.split("/").str[2])
+        assert headline_ids(frame.to_dict(orient="records")) == {eabs.id, ethr.id}
+        issues = lint_library(library, scan)
+        assert not any(issue.kind == "state-extrapolation" for issue in issues)
 
         build_site(library, frame)
-        index = (library / "site" / "index.html").read_text(encoding="utf-8")
-        assert mixed.id.split("/")[-1] in index or mixed.id.replace("/", "__") in index
-        assert standalone.id.replace("/", "__") not in index
-
-        ann_page = (
-            library / "site" / "results" / (mixed.id.replace("/", "__") + ".html")
-        ).read_text(encoding="utf-8")
-        b_page = (
-            library / "site" / "results" / (standalone.id.replace("/", "__") + ".html")
-        ).read_text(encoding="utf-8")
-        assert "Median (central value)" in ann_page
-        assert "E∞" not in ann_page
-        assert "histogram.png" in ann_page
-        assert ann_page.index("histogram.png") < ann_page.index("extrapolation_b_Eabs.jpg")
-        assert "extrapolation_b_Eabs_curve.csv" in ann_page
-        assert "aria-label=\"Selection set\"" not in ann_page
-        assert "2.639" in ann_page
-        assert "selection extrapolation_b" in ann_page
-
-        assert "E∞" in b_page
-        assert "Median (central value)" not in b_page
-        assert "Models used" not in b_page
-        assert "Signed" not in b_page
-        assert "-112.349" in b_page
-        assert "aria-label=\"Selection set\"" not in b_page
+        eabs_page = (library / "site" / "results" / (eabs.id.replace("/", "__") + ".html")).read_text(encoding="utf-8")
+        ethr_page = (library / "site" / "results" / (ethr.id.replace("/", "__") + ".html")).read_text(encoding="utf-8")
+        for page in (eabs_page, ethr_page):
+            assert "Not a result median" in page
+            assert "-112.349" in page
+            assert "fitted Eabs" in page
+            assert "extrapolation_b_Eabs.jpg" in page
+            assert "extrapolation_b_Eabs_curve.csv" in page
+            assert "aria-label=\"Selection set\"" not in page
+        assert "Median (central value)" in eabs_page
+        assert "1.500" in eabs_page or "1.5" in eabs_page
+        nucleus = (library / "site" / "nucleus" / "17C.html").read_text(encoding="utf-8")
+        assert "5/2" in nucleus
+        assert nucleus.count("Not a result median") >= 2
 
         build_explorer(library, frame)
         text = (library / "explorer" / "catalog.js").read_text(encoding="utf-8")
         payload = json.loads(text[len("window.CATALOG = "):-2])
-        rows = {row["id"]: row for row in payload["rows"]}
-        assert rows[mixed.id]["exb_standalone"] is False
-        assert rows[mixed.id]["headline"] is True
-        assert rows[standalone.id]["exb_standalone"] is True
-        assert rows[standalone.id]["headline"] is False
-        assert rows[mixed.id]["ensemble"] != rows[standalone.id]["ensemble"]
-        assert any(stat[0] == "Median (central value)" for stat in rows[mixed.id]["stats"])
-        assert all(stat[0] != "E∞" for stat in rows[mixed.id]["stats"])
-        assert any(stat[0] == "E∞" for stat in rows[standalone.id]["stats"])
-        assert all("Median" not in stat[0] for stat in rows[standalone.id]["stats"])
-        b_plot = next(plot for plot in rows[standalone.id]["plots"] if plot["caption"] == "Extrapolation B")
-        assert b_plot["csv"].endswith("extrapolation_b_Eabs_curve.csv")
-        ann_plots = rows[mixed.id]["plots"]
-        assert ann_plots[0]["caption"] != "Extrapolation B"
-        assert any(plot["caption"] == "Extrapolation B" for plot in ann_plots)
+        assert {row["observable"] for row in payload["rows"]} == {"Eabs", "Ethr"}
+        assert {row["id"] for row in payload["rows"] if row["headline"]} == {eabs.id, ethr.id}
+        assert {item["state_slug"] for item in payload["state_extrapolations"]} == {
+            "3_2p-T5_2-n1",
+            "5_2p-T5_2-n1",
+        }
 
-        path = build_workbook(library, frame, include_probing=True)
-        sheet = load_workbook(path)["6He"]
-        headers = [sheet.cell(1, column).value for column in range(1, sheet.max_column + 1)]
-        median_col = headers.index("median") + 1
-        plot_col = headers.index("Plot") + 1
-        details_col = headers.index("Details") + 1
-        e_inf_col = headers.index("Extrapolation B E∞") + 1
-        assert details_col < e_inf_col
-        by_status = {}
-        for row in range(2, sheet.max_row + 1):
-            by_status[sheet.cell(row, headers.index("Status") + 1).value] = row
-        ann_row = by_status["working"]
-        b_row = by_status["published"]
-        assert sheet.cell(ann_row, median_col).value == pytest.approx(2.639)
-        assert "histogram.png" in str(sheet.cell(ann_row, plot_col).hyperlink.target)
-        assert sheet.cell(ann_row, e_inf_col).value == pytest.approx(_EXB_BLOCK["quoted_E_inf"])
-        assert sheet.cell(b_row, median_col).value is None
-        assert "extrapolation_b_Eabs.jpg" in str(sheet.cell(b_row, plot_col).hyperlink.target)
-        assert sheet.cell(b_row, e_inf_col).value == pytest.approx(_EXB_BLOCK["quoted_E_inf"])
+        book = load_workbook(build_workbook(library, frame, include_probing=True))
+        headers = [book["17C"].cell(1, column).value for column in range(1, book["17C"].max_column + 1)]
+        assert "Extrapolation B E∞" not in headers
+        medians = [
+            book["17C"].cell(row, headers.index("median") + 1).value
+            for row in range(2, book["17C"].max_row + 1)
+        ]
+        assert sorted(medians) == pytest.approx([1.5, 4.25])
+        extra = book["Extrapolation B"]
+        assert extra.max_row == 3
+        assert {extra.cell(row, 2).value for row in range(2, 4)}
+        energies = [extra.cell(row, 5).value for row in range(2, 4)]
+        assert energies == pytest.approx([_EXB_BLOCK["quoted_E_inf"], _EXB_BLOCK["quoted_E_inf"]])
 

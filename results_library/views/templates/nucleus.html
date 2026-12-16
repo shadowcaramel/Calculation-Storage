@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import figure_cards, selection_tab_bar, table_block %}
+{% from "macros.html" import extrapolation_b, figure_cards, selection_tab_bar, table_block %}
 {% block title %}{{ nucleus }}{% if lineage == 'legacy' %} (legacy){% endif %} results{% endblock %}
 
 {% block crumbs %}
@@ -39,6 +39,11 @@
 {% endif %}
 
 {% for group in groups %}
+{% if group.rows %}
 {{ table_block(group.rows, group.heading, group.table_id, root, group.exports, group.heading_latex) }}
+{% elif group.heading %}
+<h2>{{ group.heading }}</h2>
+{% endif %}
+{{ extrapolation_b(group.extrapolations) }}
 {% endfor %}
 {% endblock %}

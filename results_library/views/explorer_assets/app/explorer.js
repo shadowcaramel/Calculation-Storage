@@ -154,11 +154,10 @@
     var list = Object.keys(by).map(function (key) {
       var rows = by[key];
       var head = rows.filter(function (r) { return r.headline; })[0] || rows[0];
-      var ensRows = rows.filter(function (r) { return !r.exb_standalone; });
       return {
         key: key, nucleus: head.nucleus, head: head, rows: rows,
         potentials: uniq(rows.map(function (r) { return r.potential; })),
-        ensembles: ensRows.length ? uniq(ensRows.map(function (r) { return r.ensemble; })).length : 0,
+        ensembles: uniq(rows.map(function (r) { return r.ensemble; })).length,
         latest: rows.reduce(function (m, r) { return (r.run_datetime || "") > m ? r.run_datetime : m; }, "")
       };
     });
@@ -186,13 +185,11 @@
   }
 
   function strip(f) {
-    var rows = f.rows.filter(function (r) { return !r.exb_standalone; });
-    if (!rows.length) rows = f.rows;
-    var e = extent(rows), W = 200;
+    var e = extent(f.rows), W = 200;
     var x = function (v) { return 4 + (v - e[0]) / (e[1] - e[0]) * (W - 8); };
     var s = '<svg class="strip" viewBox="0 0 ' + W + ' 26" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="' + W + '" y1="13" y2="13" stroke="var(--hair)" stroke-width="2"/>';
-    rows.forEach(function (r) {
-      if (r.median == null || r === f.head || r.exb_standalone) return;
+    f.rows.forEach(function (r) {
+      if (r.median == null || r === f.head) return;
       s += '<line x1="' + x(r.median - (r.err_low || 0)) + '" x2="' + x(r.median + (r.err_high || 0)) + '" y1="13" y2="13" stroke="var(--muted)" stroke-opacity=".35" stroke-width="6"/>';
     });
     var h = f.head;
@@ -319,7 +316,7 @@
       '<div class="chips">' + f.potentials.map(function (p) { return '<span class="tag">' + esc(p) + "</span>"; }).join("") + "</div>" +
       '<div><div class="val">' + valTex(h) + '</div><div class="meta"><span class="dot st-' + h.status + '"></span> ' + esc(h.selection_set) + " · " + nmaxTex() + " " + win(h.nmax) + "</div></div>" +
       "<div>" + strip(f) + "</div>" +
-      '<div class="n">' + plural(f.rows.length, "result", "results") + "<br>" + (f.ensembles ? f.ensembles + " ens." : "Extrapolation B") + "</div></a>";
+      '<div class="n">' + plural(f.rows.length, "result", "results") + "<br>" + f.ensembles + " ens.</div></a>";
   }
 
   // ---- results matrix (overview) ----------------------------------------
@@ -767,7 +764,11 @@
   function renderNucleus() {
     var fams = families(state.lib).filter(function (f) { return f.nucleus === state.nuc; });
     var label = nucHtml(state.nuc);
-    if (!fams.length) return ($("main").innerHTML = '<p class="empty">No ' + state.lib + " results for " + label + '. <a href="' + route(state.lib) + '">Back to the overview</a>.</p>');
+    if (!fams.length) {
+      var alone = stateExbList(state.nuc).filter(function (s) { return s.lineage === state.lib; });
+      if (!alone.length) return ($("main").innerHTML = '<p class="empty">No ' + state.lib + " results for " + label + '. <a href="' + route(state.lib) + '">Back to the overview</a>.</p>');
+      return ($("main").innerHTML = '<div class="stack"><div><div class="crumbs"><a href="' + route(state.lib) + '">' + libName(state.lib) + "</a><span>/</span><span>" + label + '</span></div><h1>' + label + "</h1><p class=\"lede\">No calculation results. Extrapolation B is stored for the state.</p></div>" + stateExbPanel(state.nuc) + "</div>");
+    }
     var total = fams.reduce(function (a, f) { return a + f.rows.length; }, 0);
     var states = statesOf(fams);
     var hasScheme = states.filter(excOf).length >= 2;
@@ -798,6 +799,7 @@
     var other = state.lib === "legacy" ? "modern" : "legacy";
     var twins = families(other).filter(function (f) { return f.nucleus === state.nuc; });
     if (twins.length) h += '<p class="hint">' + label + " also has " + plural(twins.length, "family", "families") + ' in the <a href="' + route(other, "n", state.nuc) + '">' + other + " library</a>.</p>";
+    h += stateExbPanel(state.nuc);
     $("main").innerHTML = h + "</div>";
   }
 
@@ -901,20 +903,38 @@
     return s;
   }
 
+  function stateExbList(nucleus, stateSlug, potential) {
+    return (CAT.state_extrapolations || []).filter(function (s) {
+      if (s.nucleus !== nucleus) return false;
+      if (stateSlug && s.state_slug !== stateSlug) return false;
+      if (potential && s.potential !== potential) return false;
+      return true;
+    });
+  }
+
+  function stateExbPanel(nucleus, stateSlug, potential) {
+    var items = stateExbList(nucleus, stateSlug, potential);
+    if (!items.length) return "";
+    var hint = stateSlug
+      ? "For this state and interaction. Not a result median, a selection, or the headline. Eabs is the energy that was fitted."
+      : "For these states and interactions. Not a result median, a selection, or a headline. Eabs is the energy that was fitted.";
+    var o = '<div class="panel"><div class="panel-h"><h2>Extrapolation B</h2><span class="hint">' + hint + "</span></div><div class=\"panel-b\"><ul class=\"files\">";
+    items.forEach(function (s) {
+      o += "<li>" + (stateSlug ? "" : esc(s.state_label) + " · ") + esc(s.potential) + " · " + esc(s.run_stamp) + " · E∞ " + esc(num(s.quoted_E_inf));
+      if (s.quoted_hOmega != null) o += " at ħΩ " + esc(num(s.quoted_hOmega));
+      o += " · fitted " + esc(s.energy_column || "Eabs");
+      if (s.plot) o += ' <a href="' + href(s.plot) + '">plot</a>';
+      if (s.data) o += ' <a href="' + href(s.data) + '">parquet</a>';
+      if (s.csv) o += ' <a href="' + href(s.csv) + '">curve CSV</a>';
+      o += "</li>";
+    });
+    return o + "</ul></div></div>";
+  }
+
   function renderFamily() {
     var f = family(state.lib, state.fam);
     if (!f) return ($("main").innerHTML = '<p class="empty">That family is not in the ' + state.lib + ' library. <a href="' + route(state.lib) + '">Back to the overview</a>.</p>');
     if (state.facetFam !== f.key) { state.facets = {}; state.facetFam = f.key; state.xaxis = null; state.sort = { key: "date", dir: -1 }; }
-    var exbRows = f.rows.filter(function (r) { return r.exb_standalone; });
-    var onlyExb = exbRows.length > 0 && exbRows.length === f.rows.length;
-    if (!onlyExb && exbRows.length) {
-      var annRows = f.rows.filter(function (r) { return !r.exb_standalone; });
-      f = {
-        key: f.key, nucleus: f.nucleus, head: f.head, rows: annRows,
-        potentials: uniq(annRows.map(function (r) { return r.potential; })),
-        ensembles: f.ensembles, latest: f.latest
-      };
-    }
     var defs = facetDefs(f), sets = defs[0].vals;
     var rows = f.rows.filter(function (r) { return passes(r, defs); });
     var xmode = state.xaxis || (uniq(f.rows.map(function (r) { return r.nmax[1]; })).length > 1 ? "nmax" : "date");
@@ -926,7 +946,7 @@
     o += '<div class="panel"><div class="headline"><div class="bar"></div><div class="body-h"><div class="eyebrow">Headline value</div><div class="bigval" style="margin-top:10px">' + valTex(h) + "<small>" + esc(units(h.units)) + '</small></div><p class="rule" style="margin-top:10px"><span class="dot st-' + h.status + '"></span> ' + esc(h.status) + " · " + esc(h.selection_set) + " · " + nmaxTex() + " " + win(h.nmax) + (h.potential ? " · " + esc(h.potential) : "") + " · " + esc(h.run_date_label) + '</p></div><div class="act"><a class="btn primary" href="' + route(state.lib, "r", h.id) + '">Open</a></div></div>';
     o += '<div class="panel-b" style="border-top:1px solid var(--hair)"><p class="rule">' + (h.pinned ? "Pinned with <code>headline = true</code> in annotations.toml." : "Picked by rule: published first, then the selection set in this order: " + CAT.headline_order.map(esc).join(" › ") + ", then the newest run. Add <code>headline = true</code> to a result in annotations.toml to pin a different one.") + "</p></div></div>";
 
-    if (!onlyExb) o += '<div class="panel"><div class="panel-h"><h2>Scan</h2><div class="chips"><button type="button" class="chip" data-x="nmax" aria-pressed="' + (xmode === "nmax") + '">by ' + nmaxTex() + ' window</button><button type="button" class="chip" data-x="date" aria-pressed="' + (xmode === "date") + '">by run date</button></div><span class="hint">Colour and shape are the selection set; the yellow disc marks the headline. Bars are the asymmetric uncertainty. Click a point to open it.</span></div><div class="panel-b plot">' + scanPlot(f, rows, sets, xmode) + "</div></div>";
+    o += '<div class="panel"><div class="panel-h"><h2>Scan</h2><div class="chips"><button type="button" class="chip" data-x="nmax" aria-pressed="' + (xmode === "nmax") + '">by ' + nmaxTex() + ' window</button><button type="button" class="chip" data-x="date" aria-pressed="' + (xmode === "date") + '">by run date</button></div><span class="hint">Colour and shape are the selection set; the yellow disc marks the headline. Bars are the asymmetric uncertainty. Click a point to open it.</span></div><div class="panel-b plot">' + scanPlot(f, rows, sets, xmode) + "</div></div>";
 
     var groups = defs.filter(function (d) { return d.vals.length > 1 || (d.key === "papers" && d.vals.length); });
     if (groups.length) {
@@ -942,7 +962,6 @@
       o += "</div></div>";
     }
 
-    if (!onlyExb) {
     var byEns = {}, ensOrder = [];
     rows.forEach(function (r) { if (!byEns[r.ensemble]) { byEns[r.ensemble] = []; ensOrder.push(r.ensemble); } byEns[r.ensemble].push(r); });
     var ens = sortEnsembles(ensOrder.map(function (k) { return byEns[k]; }));
@@ -964,17 +983,10 @@
       o += '<td><span class="chips">' + used.map(paperChip).join("") + "</span></td></tr>";
     });
     o += "</tbody></table></div></div>";
-    }
 
-    if (exbRows.length) {
-      o += '<div class="panel"><div class="panel-h"><h2>Extrapolation B</h2><span class="hint">Not an ensemble selection. The value is E∞.</span></div><div class="panel-b"><div class="chips">';
-      exbRows.forEach(function (r) {
-        o += '<button type="button" class="chip" data-open="' + esc(r.id) + '">' + esc(r.run_date_label || "") + ' <span class="c">' + valTex(r) + "</span></button>";
-      });
-      o += "</div></div></div>";
-    }
+    o += stateExbPanel(f.nucleus, f.head.state_slug, f.head.potential);
 
-    var figs = CAT.figures.filter(function (fig) { return f.rows.some(function (r) { return fig.results.indexOf(r.id) >= 0; }) || exbRows.some(function (r) { return fig.results.indexOf(r.id) >= 0; }); });
+    var figs = CAT.figures.filter(function (fig) { return f.rows.some(function (r) { return fig.results.indexOf(r.id) >= 0; }); });
     if (figs.length) o += '<div class="panel"><div class="panel-h"><h2>Comparison figures</h2></div><div class="panel-b thumbs wide">' + figs.map(figureCard).join("") + "</div></div>";
 
     var other = state.lib === "legacy" ? "modern" : "legacy", twin = family(other, f.key);

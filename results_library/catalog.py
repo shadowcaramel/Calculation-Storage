@@ -41,22 +41,6 @@ CATALOG_TABLE = "results"
 #: and a single string keeps the parquet and SQLite views identical.
 LIST_SEPARATOR = "; "
 
-#: ``selection_set`` that marks a bundle which is Extrapolation B and nothing else.
-STANDALONE_EXTRAPOLATION_B = "extrapolation_b"
-
-
-def standalone_extrapolation_b(row: Mapping[str, Any]) -> bool:
-    """True when this result is Extrapolation B alone, not an ANN bundle with B attached.
-
-    Mixed captures keep the ANN selection set and an ensemble uncertainty method
-    (``IQR`` or ``std``). Either of the markers below means the median is the
-    quoted energy only because the record requires ``median``.
-    """
-    if str(row.get("selection_set") or "").strip() == STANDALONE_EXTRAPOLATION_B:
-        return True
-    method = str(row.get("uncertainty_method") or "").strip()
-    return method.startswith("extrapolation_b")
-
 
 def _stored_file_entries(value: Any) -> List[Dict[str, Any]]:
     """Normalize a StoredFile or a list of them into dicts."""

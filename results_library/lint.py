@@ -21,6 +21,7 @@ from typing import Any, Dict, List
 from results_library import SUPPORTED_SCHEMA_VERSION
 from results_library.annotations import lint_annotations, load_annotations
 from results_library.catalog import BUNDLES_DIRNAME, ScanResult
+from results_library.state_extrapolations import lint_state_extrapolations
 from results_schema.slugs import bundle_dir_segments, lineage_prefix, normalize_lineage
 
 #: Ordered by how much they should worry you.
@@ -427,6 +428,11 @@ def lint_library(library_root: Path, scan: ScanResult) -> List[LintIssue]:
     issues.extend(_check_joint_ensemble(scan))
     issues.extend(_check_listed_siblings(scan))
     issues.extend(_check_written_schema(scan))
+
+    issues.extend(
+        LintIssue("warning", "state-extrapolation", message)
+        for message in lint_state_extrapolations(library_root)
+    )
 
     known_ids = {record.result_id for record in scan.records}
     issues.extend(

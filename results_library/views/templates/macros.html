@@ -72,6 +72,29 @@
 {% endmacro %}
 
 {% from "_icons.html" import icon %}
+{% macro extrapolation_b(items) %}
+{% if items %}
+<section class="table-block">
+  <h2>Extrapolation B</h2>
+  <p class="hint">For this state and interaction. Not a result median, a selection, or the headline. Eabs is the energy that was fitted.</p>
+  <ul class="files">
+    {% for item in items %}
+    <li>
+      {{ item.potential }} · {{ item.run_stamp }}
+      · E∞ {{ item.quoted_E_inf }}
+      {% if item.quoted_hOmega is not none %}at ħΩ {{ item.quoted_hOmega }}{% endif %}
+      · fitted {{ item.energy_column }}
+      {% if item.source_sheet %}<span class="hint">{{ item.source_sheet }}</span>{% endif %}
+      {% if item.plot_href %}<a href="{{ item.plot_href }}">plot</a>{% endif %}
+      {% if item.data_href %}<a href="{{ item.data_href }}">parquet</a>{% endif %}
+      {% if item.csv_href %}<a href="{{ item.csv_href }}">curve CSV</a>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endmacro %}
+
 {% macro table_block(rows, heading, table_id, root, exports, heading_latex=None) %}
 <section class="table-block">
   <div class="table-head">

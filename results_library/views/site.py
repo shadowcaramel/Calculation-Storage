@@ -22,7 +22,8 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional
 import pandas as pd
 
 from results_library.annotations import STATUSES
-from results_library.catalog import LIST_SEPARATOR, standalone_extrapolation_b
+from results_library.catalog import LIST_SEPARATOR
+from results_library.state_extrapolations import load_state_extrapolations, matching_state
 from results_library.changelog import ChangeEntry, load_changelog, newest_first
 from results_library.comparisons import (
     ComparisonFigure,
@@ -36,7 +37,6 @@ from results_library.views.latex import (
     latex_table,
     tsv_table,
 )
-from results_schema.labels import axis_latex, axis_unicode
 from results_schema.nuclides import nucleus_sort_key
 from results_schema.slugs import LINEAGES, normalize_lineage
 
@@ -320,6 +320,20 @@ def _href(from_page: str, to_target: str) -> str:
     return posixpath.relpath(to_target.replace("\\", "/"), start=start)
 
 
+def _linked_extrapolations(
+    records: Iterable[Mapping[str, Any]], page_path: str
+) -> List[Dict[str, Any]]:
+    """Add page-relative links to plot, parquet, and curve CSV."""
+    linked: List[Dict[str, Any]] = []
+    for record in records:
+        item = dict(record)
+        for key in ("plot", "data", "csv"):
+            target = record.get(key)
+            item[f"{key}_href"] = _href(page_path, str(target)) if target else None
+        linked.append(item)
+    return linked
+
+
 def _hide_probing_default(rows: Iterable[Mapping[str, Any]]) -> bool:
     """Hide probing rows only once something has been promoted.
 
@@ -439,21 +453,13 @@ def _bound_signature(
 
 
 def _cohort_key(row: Mapping[str, Any]) -> str:
-    """One trained ensemble: same run, family, potential, and training bounds.
-
-    A standalone Extrapolation B bundle gets its own key, including its id, so
-    it never shares selection tabs with an ANN ensemble or with another B run.
-    """
-    parts = [
+    """One trained ensemble: same run, family, potential, and training bounds."""
+    return "|".join((
         str(row.get("run_dir") or ""),
         str(row.get("family") or ""),
         str(row.get("potential") or ""),
         repr(_bound_signature(row)),
-    ]
-    if standalone_extrapolation_b(row):
-        parts.append("extrapolation_b")
-        parts.append(str(row.get("id") or ""))
-    return "|".join(parts)
+    ))
 
 
 def _nmax_scan_key(row: Mapping[str, Any]) -> str:
@@ -504,19 +510,15 @@ def _main_table_rows(rows: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
 
     out: List[Dict[str, Any]] = []
     for group in grouped.values():
-        ensemble_rows = [row for row in group if not standalone_extrapolation_b(row)]
-        # Standalone Extrapolation B stays off the index when the family already
-        # has an ensemble result, so it cannot sit in the median column beside it.
-        pool = ensemble_rows if ensemble_rows else group
-        names = {_selection_name(row) for row in pool}
+        names = {_selection_name(row) for row in group}
         if "" in names or _HEADLINE_SELECTION in names:
-            out.extend(row for row in pool if _is_main_table_row(row))
+            out.extend(row for row in group if _is_main_table_row(row))
         elif _FALLBACK_HEADLINE in names:
             out.extend(
-                row for row in pool if _selection_name(row) == _FALLBACK_HEADLINE
+                row for row in group if _selection_name(row) == _FALLBACK_HEADLINE
             )
         else:
-            out.extend(pool)
+            out.extend(group)
     return out
 
 
@@ -735,6 +737,7 @@ class SiteBuilder:
         }
         self._changes: List[ChangeEntry] = []
         self._rows_by_id: Dict[str, Dict[str, Any]] = {}
+        self._state_exb = load_state_extrapolations(self.library_root)
 
     # -- environment ---------------------------------------------------
 
@@ -973,6 +976,14 @@ class SiteBuilder:
             labels.setdefault(nucleus, str(row.get("nucleus_label") or nucleus))
 
         suffix = "" if lineage == "modern" else "-legacy"
+        for record in self._state_exb:
+            if record.get("lineage") != lineage:
+                continue
+            nucleus = str(record.get("nucleus") or "")
+            if not nucleus or nucleus in counts:
+                continue
+            counts[nucleus] = 0
+            labels[nucleus] = str(record.get("nucleus_label") or nucleus)
         nuclei = [
             {
                 "slug": _nucleus_slug(n),
@@ -1071,22 +1082,46 @@ class SiteBuilder:
     ) -> None:
         template = environment.get_template("nucleus.html")
         by_lineage = _split_by_lineage(rows)
-        for lineage, lineage_rows in by_lineage.items():
+        for lineage in LINEAGES:
+            lineage_rows = by_lineage.get(lineage) or []
             by_nucleus: Dict[str, List[Dict[str, Any]]] = {}
             for row in lineage_rows:
                 by_nucleus.setdefault(str(row.get("nucleus") or ""), []).append(row)
+            for record in self._state_exb:
+                if record.get("lineage") == lineage:
+                    by_nucleus.setdefault(str(record.get("nucleus") or ""), [])
 
             suffix = "" if lineage == "modern" else "-legacy"
             other = _other_lineage(lineage)
             for nucleus, nucleus_rows in by_nucleus.items():
+                if not nucleus:
+                    continue
+                filename = _nucleus_filename(nucleus, lineage)
+                page_path = f"{SITE_DIRNAME}/nucleus/{filename}"
                 by_state: Dict[str, List[Dict[str, Any]]] = {}
                 for row in nucleus_rows:
                     by_state.setdefault(str(row.get("state_slug") or ""), []).append(row)
+                for record in self._state_exb:
+                    if record.get("nucleus") == nucleus and record.get("lineage") == lineage:
+                        by_state.setdefault(str(record.get("state_slug") or ""), [])
 
                 groups = []
                 for state_slug in sorted(by_state):
                     state_rows = by_state[state_slug]
-                    heading = state_rows[0].get("state_label") or state_slug
+                    heading = (
+                        state_rows[0].get("state_label")
+                        if state_rows
+                        else None
+                    )
+                    heading_latex = state_rows[0].get("state_latex") if state_rows else None
+                    state_notes = [
+                        record for record in self._state_exb
+                        if record.get("nucleus") == nucleus
+                        and record.get("state_slug") == state_slug
+                    ]
+                    if not heading and state_notes:
+                        heading = state_notes[0].get("state_label") or state_slug
+                        heading_latex = state_notes[0].get("state_latex")
                     table_id = (
                         f"{_nucleus_slug(nucleus)}-{state_slug}{suffix}".replace(
                             "--to--", "-to-"
@@ -1094,16 +1129,15 @@ class SiteBuilder:
                     )
                     groups.append(
                         {
-                            "heading": heading,
-                            "heading_latex": state_rows[0].get("state_latex"),
+                            "heading": heading or state_slug,
+                            "heading_latex": heading_latex,
                             "table_id": table_id,
                             "rows": state_rows,
-                            "exports": _exports(state_rows),
+                            "exports": _exports(state_rows) if state_rows else {},
+                            "extrapolations": _linked_extrapolations(state_notes, page_path),
                         }
                     )
 
-                filename = _nucleus_filename(nucleus, lineage)
-                page_path = f"{SITE_DIRNAME}/nucleus/{filename}"
                 if nucleus in (nuclei_by_lineage.get(other) or set()):
                     other_target = _nucleus_path(nucleus, other)
                 else:
@@ -1119,7 +1153,18 @@ class SiteBuilder:
                     self.site_root / "nucleus" / filename,
                     template,
                     nucleus=nucleus,
-                    nucleus_label=nucleus_rows[0].get("nucleus_label") or nucleus,
+                    nucleus_label=(
+                        nucleus_rows[0].get("nucleus_label")
+                        if nucleus_rows
+                        else next(
+                            (
+                                record.get("nucleus_label")
+                                for record in self._state_exb
+                                if record.get("nucleus") == nucleus
+                            ),
+                            nucleus,
+                        )
+                    ),
                     groups=groups,
                     statuses=STATUSES,
                     hide_probing=_hide_probing_default(nucleus_rows),
@@ -1167,8 +1212,9 @@ class SiteBuilder:
 
             plots, artifacts = self._collect_artifacts(row, page_path)
             stats = [
-                (label, latex, _format_number(value), hint)
-                for label, latex, value, hint in _stat_entries(row)
+                (label, latex, _format_number(row.get(key)), hint)
+                for key, label, latex, hint in _stat_fields()
+                if row.get(key) is not None
             ]
             data_selection = _data_selection_rows(row)
             training = _training_rows(row)
@@ -1238,6 +1284,15 @@ class SiteBuilder:
                     page_path,
                 ),
                 bundle_href=_href(page_path, str(row.get("bundle_path") or "")),
+                state_extrapolations=_linked_extrapolations(
+                    matching_state(
+                        self._state_exb,
+                        nucleus=nucleus,
+                        state_slug_value=str(row.get("state_slug") or ""),
+                        potential=row.get("potential"),
+                    ),
+                    page_path,
+                ),
                 exports=_exports([row]),
                 statuses=STATUSES,
                 **self._page_chrome(
@@ -1336,76 +1391,9 @@ def _plot_csv(by_key: Mapping[str, str], stem: str) -> Optional[str]:
     """CSV next to a plot.
 
     ``{stem}_data_csv`` is a copy of the plot table. ``{stem}_curve_csv`` is the
-    compact Extrapolation B curve (hOmega, E_inf, selected), used when that
-    copy is not present.
+    compact Extrapolation B curve, used when that copy is not present.
     """
     return by_key.get(f"{stem}_data_csv") or by_key.get(f"{stem}_curve_csv")
-
-
-def _stat_entries(
-    row: Mapping[str, Any],
-) -> List[tuple[str, Optional[str], Any, Optional[str]]]:
-    """``(label, math label, raw value, hint)`` for one result's value table.
-
-    An ANN row, including one that also carries Extrapolation B artifacts, keeps
-    the ensemble labels. A standalone B row's required ``median`` is the quoted
-    energy, so it is labeled E∞ and the quartile fields are not shown.
-    """
-    standalone = standalone_extrapolation_b(row)
-    entries: List[tuple[str, Optional[str], Any, Optional[str]]] = []
-    for key, label, latex, hint in _stat_fields():
-        value = row.get(key)
-        if value is None:
-            continue
-        try:
-            if pd.isna(value):
-                continue
-        except (TypeError, ValueError):
-            pass
-        if standalone and key == "median":
-            label = "E∞"
-            latex = r"E_{\infty}"
-            hint = (
-                "Quoted Extrapolation B energy. Stored in median because that "
-                "field is required. Not an ensemble median."
-            )
-        if standalone and key in (
-            "err_low", "err_high", "Q1", "Q3", "IQR", "N_models",
-            "homega_aggregation", "KDE_mode", "HDR_low", "HDR_high",
-        ):
-            continue
-        entries.append((label, latex, value, hint))
-    if not standalone:
-        return entries
-    selected = row.get("exb_quoted_hOmega")
-    if selected is not None:
-        try:
-            missing = pd.isna(selected)
-        except (TypeError, ValueError):
-            missing = False
-        if not missing:
-            hw = axis_unicode("hOmega")
-            hw_tex = axis_latex("hOmega", wrap=False)
-            entries.append((
-                f"{hw} selected",
-                rf"{hw_tex}\ \text{{selected}}",
-                selected,
-                "ħΩ where the quoted energy was taken.",
-            ))
-    delta = row.get("exb_signed_delta")
-    if delta is not None:
-        try:
-            missing = pd.isna(delta)
-        except (TypeError, ValueError):
-            missing = False
-        if not missing:
-            entries.append((
-                "Signed Δ",
-                None,
-                delta,
-                "Lower-triplet E∞ minus upper-triplet E∞ at the selected ħΩ.",
-            ))
-    return entries
 
 
 def _plot_caption(stem: str) -> str:
