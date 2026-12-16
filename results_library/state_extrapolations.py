@@ -65,9 +65,15 @@ def matching_state(
     nucleus: str,
     state_slug_value: str,
     potential: Any,
+    lineage: Any = None,
 ) -> List[Dict[str, Any]]:
-    """Records for one physical state and interaction, newest run first."""
+    """Records for one physical state and interaction, newest run first.
+
+    ``lineage`` keeps a modern result on the modern copy and a legacy result
+    on the legacy copy.
+    """
     wanted = str(potential or "")
+    wanted_lineage = str(lineage or "")
     if not nucleus or not state_slug_value or not wanted:
         return []
     found = [
@@ -76,6 +82,7 @@ def matching_state(
         if record.get("nucleus") == nucleus
         and record.get("state_slug") == state_slug_value
         and record.get("potential") == wanted
+        and (not wanted_lineage or record.get("lineage") == wanted_lineage)
     ]
     found.sort(key=lambda record: str(record.get("run_stamp") or ""), reverse=True)
     return found

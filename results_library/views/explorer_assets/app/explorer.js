@@ -767,7 +767,7 @@
     if (!fams.length) {
       var alone = stateExbList(state.nuc).filter(function (s) { return s.lineage === state.lib; });
       if (!alone.length) return ($("main").innerHTML = '<p class="empty">No ' + state.lib + " results for " + label + '. <a href="' + route(state.lib) + '">Back to the overview</a>.</p>');
-      return ($("main").innerHTML = '<div class="stack"><div><div class="crumbs"><a href="' + route(state.lib) + '">' + libName(state.lib) + "</a><span>/</span><span>" + label + '</span></div><h1>' + label + "</h1><p class=\"lede\">No calculation results. Extrapolation B is stored for the state.</p></div>" + stateExbPanel(state.nuc) + "</div>");
+      return ($("main").innerHTML = '<div class="stack"><div><div class="crumbs"><a href="' + route(state.lib) + '">' + libName(state.lib) + "</a><span>/</span><span>" + label + '</span></div><h1>' + label + "</h1><p class=\"lede\">No calculation results. Extrapolation B is stored for the state.</p></div>" + stateExbPanel(state.nuc, null, null, state.lib) + "</div>");
     }
     var total = fams.reduce(function (a, f) { return a + f.rows.length; }, 0);
     var states = statesOf(fams);
@@ -799,7 +799,7 @@
     var other = state.lib === "legacy" ? "modern" : "legacy";
     var twins = families(other).filter(function (f) { return f.nucleus === state.nuc; });
     if (twins.length) h += '<p class="hint">' + label + " also has " + plural(twins.length, "family", "families") + ' in the <a href="' + route(other, "n", state.nuc) + '">' + other + " library</a>.</p>";
-    h += stateExbPanel(state.nuc);
+    h += stateExbPanel(state.nuc, null, null, state.lib);
     $("main").innerHTML = h + "</div>";
   }
 
@@ -903,17 +903,18 @@
     return s;
   }
 
-  function stateExbList(nucleus, stateSlug, potential) {
+  function stateExbList(nucleus, stateSlug, potential, lineage) {
     return (CAT.state_extrapolations || []).filter(function (s) {
       if (s.nucleus !== nucleus) return false;
+      if (lineage && s.lineage !== lineage) return false;
       if (stateSlug && s.state_slug !== stateSlug) return false;
       if (potential && s.potential !== potential) return false;
       return true;
     });
   }
 
-  function stateExbPanel(nucleus, stateSlug, potential) {
-    var items = stateExbList(nucleus, stateSlug, potential);
+  function stateExbPanel(nucleus, stateSlug, potential, lineage) {
+    var items = stateExbList(nucleus, stateSlug, potential, lineage);
     if (!items.length) return "";
     var hint = stateSlug
       ? "For this state and interaction. Not a result median, a selection, or the headline. Eabs is the energy that was fitted."
@@ -984,7 +985,7 @@
     });
     o += "</tbody></table></div></div>";
 
-    o += stateExbPanel(f.nucleus, f.head.state_slug, f.head.potential);
+    o += stateExbPanel(f.nucleus, f.head.state_slug, f.head.potential, f.head.lineage);
 
     var figs = CAT.figures.filter(function (fig) { return f.rows.some(function (r) { return fig.results.indexOf(r.id) >= 0; }); });
     if (figs.length) o += '<div class="panel"><div class="panel-h"><h2>Comparison figures</h2></div><div class="panel-b thumbs wide">' + figs.map(figureCard).join("") + "</div></div>";

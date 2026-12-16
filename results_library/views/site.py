@@ -1118,6 +1118,7 @@ class SiteBuilder:
                         record for record in self._state_exb
                         if record.get("nucleus") == nucleus
                         and record.get("state_slug") == state_slug
+                        and record.get("lineage") == lineage
                     ]
                     if not heading and state_notes:
                         heading = state_notes[0].get("state_label") or state_slug
@@ -1290,6 +1291,7 @@ class SiteBuilder:
                         nucleus=nucleus,
                         state_slug_value=str(row.get("state_slug") or ""),
                         potential=row.get("potential"),
+                        lineage=lineage,
                     ),
                     page_path,
                 ),

@@ -2185,3 +2185,46 @@ class TestExtrapolationB:
         energies = [extra.cell(row, 5).value for row in range(2, 4)]
         assert energies == pytest.approx([_EXB_BLOCK["quoted_E_inf"], _EXB_BLOCK["quoted_E_inf"]])
 
+
+def test_each_lineage_sees_its_own_extrapolation_copy():
+    from results_library.state_extrapolations import matching_state
+
+    records = [
+        {
+            "nucleus": "17C",
+            "state_slug": "3_2p-T5_2-n1",
+            "potential": "Daejeon16",
+            "lineage": "modern",
+            "run_stamp": "2026-12-16_00-43-20",
+            "plot": "bundles/modern/17C/3_2p-T5_2-n1/extrapolation_b/plot.jpg",
+        },
+        {
+            "nucleus": "17C",
+            "state_slug": "3_2p-T5_2-n1",
+            "potential": "Daejeon16",
+            "lineage": "legacy",
+            "run_stamp": "2026-12-16_00-43-20",
+            "plot": "bundles/legacy/17C/3_2p-T5_2-n1/extrapolation_b/plot.jpg",
+        },
+    ]
+    modern = matching_state(
+        records,
+        nucleus="17C",
+        state_slug_value="3_2p-T5_2-n1",
+        potential="Daejeon16",
+        lineage="modern",
+    )
+    legacy = matching_state(
+        records,
+        nucleus="17C",
+        state_slug_value="3_2p-T5_2-n1",
+        potential="Daejeon16",
+        lineage="legacy",
+    )
+    assert [item["plot"] for item in modern] == [
+        "bundles/modern/17C/3_2p-T5_2-n1/extrapolation_b/plot.jpg"
+    ]
+    assert [item["plot"] for item in legacy] == [
+        "bundles/legacy/17C/3_2p-T5_2-n1/extrapolation_b/plot.jpg"
+    ]
+
