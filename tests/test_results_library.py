@@ -2147,19 +2147,25 @@ class TestExtrapolationB:
 
         build_site(library, frame)
         eabs_page = (library / "site" / "results" / (eabs.id.replace("/", "__") + ".html")).read_text(encoding="utf-8")
-        ethr_page = (library / "site" / "results" / (ethr.id.replace("/", "__") + ".html")).read_text(encoding="utf-8")
-        for page in (eabs_page, ethr_page):
-            assert "Not a result median" in page
-            assert "-112.349" in page
-            assert "fitted Eabs" in page
-            assert "extrapolation_b_Eabs.jpg" in page
-            assert "extrapolation_b_Eabs_curve.csv" in page
-            assert "aria-label=\"Selection set\"" not in page
         assert "Median (central value)" in eabs_page
+        assert "Extrapolation B" not in eabs_page
         assert "1.500" in eabs_page or "1.5" in eabs_page
         nucleus = (library / "site" / "nucleus" / "17C.html").read_text(encoding="utf-8")
         assert "5/2" in nucleus
-        assert nucleus.count("Not a result median") >= 2
+        assert 'class="exb-row' in nucleus
+        assert "16 Dec 2026" in nucleus
+        assert "-112.349" in nucleus
+        assert "[2, 6]" in nucleus
+        assert "Curve CSV" not in nucleus
+        detail_name = "17C__3_2p-T5_2-n1__modern__2026-12-16_09-00-00.html"
+        assert f"results/{detail_name}" in nucleus
+        detail = (library / "site" / "results" / detail_name).read_text(encoding="utf-8")
+        assert "E∞" in detail
+        assert "Median (central value)" not in detail
+        assert "<li><a " in detail and "Plot</a></li>" in detail
+        assert "Parquet</a></li>" in detail
+        assert "Curve CSV</a></li>" in detail
+        assert "extrapolation_b_Eabs.jpg" in detail
 
         build_explorer(library, frame)
         text = (library / "explorer" / "catalog.js").read_text(encoding="utf-8")

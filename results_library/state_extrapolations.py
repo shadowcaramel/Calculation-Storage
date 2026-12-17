@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
 
 from results_schema.labels import nuclide_unicode, state_latex, state_unicode
-from results_schema.slugs import state_slug
+from results_schema.slugs import format_run_date_label, run_datetime_sort_key, state_slug
 
 RECORD_KIND = "state_extrapolation_b"
 FILENAME = "extrapolation_b.json"
@@ -33,6 +33,65 @@ def _state_slug_of(state: Mapping[str, Any]) -> str:
         int(state["T2"]),
         int(state.get("index") or 1),
     )
+
+
+def _endpoint(value: float) -> str:
+    number = float(value)
+    if number.is_integer():
+        return str(int(number))
+    return f"{number:g}"
+
+
+def _span(low: Optional[float], high: Optional[float]) -> str:
+    if low is None or high is None:
+        return ""
+    return f"[{_endpoint(low)}, {_endpoint(high)}]"
+
+
+def _curve_homega_span(directory: Path, artifacts: Mapping[str, Any]) -> str:
+    name = artifacts.get("extrapolation_b_curve_csv")
+    if not name:
+        return ""
+    path = directory / str(name)
+    if not path.is_file():
+        return ""
+    values: List[float] = []
+    for line in path.read_text(encoding="utf-8").splitlines()[1:]:
+        if not line.strip():
+            continue
+        head = line.split(",", 1)[0]
+        try:
+            values.append(float(head))
+        except ValueError:
+            continue
+    if not values:
+        return ""
+    return _span(min(values), max(values))
+
+
+def _nmax_span(nmax: Any) -> str:
+    if not isinstance(nmax, (list, tuple)) or not nmax:
+        return ""
+    numbers: List[float] = []
+    for item in nmax:
+        try:
+            numbers.append(float(item))
+        except (TypeError, ValueError):
+            return ""
+    return _span(min(numbers), max(numbers))
+
+
+def _value_label(energy: Optional[float], uncertainty: Optional[float]) -> str:
+    if energy is None:
+        return ""
+    text = f"{energy:.3f}"
+    if uncertainty is not None:
+        text = f"{text} ± {abs(uncertainty):.3f}"
+    return text
+
+
+def extrapolation_page_name(nucleus: str, slug: str, lineage: str, run_stamp: str) -> str:
+    return f"{nucleus}__{slug}__{lineage}__{run_stamp}.html"
 
 
 def _optional_float(value: Any) -> Optional[float]:
@@ -199,6 +258,15 @@ def _view(
     except (TypeError, ValueError):
         nucleus_label = nucleus
 
+    quoted_h = _optional_float(block.get("quoted_hOmega"))
+    quoted_e = _optional_float(block.get("quoted_E_inf"))
+    signed = _optional_float(block.get("signed_delta"))
+    uncertainty = _optional_float(block.get("absolute_delta"))
+    if uncertainty is None and signed is not None:
+        uncertainty = abs(signed)
+    stamp = str(data.get("run_stamp") or run_stamp)
+    stored_lineage = str(data.get("lineage") or lineage)
+
     return {
         "nucleus": nucleus,
         "nucleus_label": nucleus_label,
@@ -206,15 +274,21 @@ def _view(
         "state_label": label,
         "state_latex": latex,
         "potential": str(data.get("potential") or ""),
-        "run_stamp": str(data.get("run_stamp") or run_stamp),
-        "lineage": str(data.get("lineage") or lineage),
+        "run_stamp": stamp,
+        "run_date_label": format_run_date_label(stamp),
+        "run_datetime": run_datetime_sort_key(stamp),
+        "lineage": stored_lineage,
+        "page": extrapolation_page_name(nucleus, slug, stored_lineage, stamp),
         "energy_column": str(provenance.get("energy_column") or "Eabs"),
         "source_sheet": provenance.get("source_sheet"),
         "source_workbook": provenance.get("source_workbook"),
-        "quoted_hOmega": _optional_float(block.get("quoted_hOmega")),
-        "quoted_E_inf": _optional_float(block.get("quoted_E_inf")),
+        "quoted_hOmega": quoted_h,
+        "quoted_E_inf": quoted_e,
+        "value_label": _value_label(quoted_e, uncertainty),
+        "nmax_range": _nmax_span(block.get("nmax")),
+        "homega_range": _curve_homega_span(path.parent, artifacts),
         "selection_rule": block.get("selection_rule"),
-        "signed_delta": _optional_float(block.get("signed_delta")),
+        "signed_delta": signed,
         "fit_valid": block.get("fit_valid"),
         "plot": artifact(_ARTIFACT_PLOT),
         "data": artifact(_ARTIFACT_DATA),

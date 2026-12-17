@@ -803,6 +803,7 @@ class SiteBuilder:
             environment, rows, figures, rows_by_id, lineage_counts, nuclei_by_lineage
         )
         self._render_result_pages(environment, rows, figures, rows_by_id, lineage_counts)
+        self._render_extrapolation_pages(environment, lineage_counts)
         if figures:
             self._render_comparisons(
                 environment, rows, figures, rows_by_id, lineage_counts
@@ -1134,7 +1135,7 @@ class SiteBuilder:
                             "heading_latex": heading_latex,
                             "table_id": table_id,
                             "rows": state_rows,
-                            "exports": _exports(state_rows) if state_rows else {},
+                            "exports": _exports(state_rows),
                             "extrapolations": _linked_extrapolations(state_notes, page_path),
                         }
                     )
@@ -1305,6 +1306,45 @@ class SiteBuilder:
                     record_count=1,
                     lineage_modern_href=modern_href,
                     lineage_legacy_href=legacy_href,
+                ),
+            )
+
+    def _render_extrapolation_pages(
+        self,
+        environment,
+        lineage_counts: Mapping[str, int],
+    ) -> None:
+        """One detail page per state supplement, opened by the row's chevron."""
+        template = environment.get_template("extrapolation_b.html")
+        for record in self._state_exb:
+            page = str(record.get("page") or "")
+            if not page:
+                continue
+            page_path = f"{SITE_DIRNAME}/results/{page}"
+            item = _linked_extrapolations([record], page_path)[0]
+            lineage = str(record.get("lineage") or "modern")
+            nucleus = str(record.get("nucleus") or "")
+            self._render(
+                self.site_root / "results" / page,
+                template,
+                item=item,
+                nucleus_href=_href(page_path, _nucleus_path(nucleus, lineage)),
+                **self._page_chrome(
+                    root="../",
+                    page_path=page_path,
+                    lineage=lineage,
+                    lineage_counts=lineage_counts,
+                    record_count=1,
+                    lineage_modern_href=(
+                        None
+                        if lineage == "modern"
+                        else _href(page_path, _catalogue_path("modern", at_root=False))
+                    ),
+                    lineage_legacy_href=(
+                        None
+                        if lineage == "legacy"
+                        else _href(page_path, _catalogue_path("legacy", at_root=False))
+                    ),
                 ),
             )
 

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import extrapolation_b, figure_cards, help_tip, tex %}
+{% from "macros.html" import figure_cards, help_tip, tex %}
 {% block title %}{{ row.title or row.id }}{% endblock %}
 
 {% block crumbs %}
@@ -189,8 +189,6 @@
   </table>
 </section>
 {% endif %}
-
-{{ extrapolation_b(state_extrapolations) }}
 
 <section class="table-block">
   <h2>Files</h2>
