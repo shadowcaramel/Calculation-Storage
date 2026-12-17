@@ -23,6 +23,7 @@ import pandas as pd
 
 from results_library.annotations import STATUSES
 from results_library.catalog import LIST_SEPARATOR
+from results_library.state_extrapolations import load_state_extrapolations, matching_state
 from results_library.changelog import ChangeEntry, load_changelog, newest_first
 from results_library.comparisons import (
     ComparisonFigure,
@@ -317,6 +318,20 @@ def _href(from_page: str, to_target: str) -> str:
     """
     start = posixpath.dirname(from_page.replace("\\", "/")) or "."
     return posixpath.relpath(to_target.replace("\\", "/"), start=start)
+
+
+def _linked_extrapolations(
+    records: Iterable[Mapping[str, Any]], page_path: str
+) -> List[Dict[str, Any]]:
+    """Add page-relative links to plot, parquet, and curve CSV."""
+    linked: List[Dict[str, Any]] = []
+    for record in records:
+        item = dict(record)
+        for key in ("plot", "data", "csv"):
+            target = record.get(key)
+            item[f"{key}_href"] = _href(page_path, str(target)) if target else None
+        linked.append(item)
+    return linked
 
 
 def _hide_probing_default(rows: Iterable[Mapping[str, Any]]) -> bool:
@@ -722,6 +737,7 @@ class SiteBuilder:
         }
         self._changes: List[ChangeEntry] = []
         self._rows_by_id: Dict[str, Dict[str, Any]] = {}
+        self._state_exb = load_state_extrapolations(self.library_root)
 
     # -- environment ---------------------------------------------------
 
@@ -787,6 +803,7 @@ class SiteBuilder:
             environment, rows, figures, rows_by_id, lineage_counts, nuclei_by_lineage
         )
         self._render_result_pages(environment, rows, figures, rows_by_id, lineage_counts)
+        self._render_extrapolation_pages(environment, lineage_counts)
         if figures:
             self._render_comparisons(
                 environment, rows, figures, rows_by_id, lineage_counts
@@ -960,6 +977,14 @@ class SiteBuilder:
             labels.setdefault(nucleus, str(row.get("nucleus_label") or nucleus))
 
         suffix = "" if lineage == "modern" else "-legacy"
+        for record in self._state_exb:
+            if record.get("lineage") != lineage:
+                continue
+            nucleus = str(record.get("nucleus") or "")
+            if not nucleus or nucleus in counts:
+                continue
+            counts[nucleus] = 0
+            labels[nucleus] = str(record.get("nucleus_label") or nucleus)
         nuclei = [
             {
                 "slug": _nucleus_slug(n),
@@ -1058,22 +1083,47 @@ class SiteBuilder:
     ) -> None:
         template = environment.get_template("nucleus.html")
         by_lineage = _split_by_lineage(rows)
-        for lineage, lineage_rows in by_lineage.items():
+        for lineage in LINEAGES:
+            lineage_rows = by_lineage.get(lineage) or []
             by_nucleus: Dict[str, List[Dict[str, Any]]] = {}
             for row in lineage_rows:
                 by_nucleus.setdefault(str(row.get("nucleus") or ""), []).append(row)
+            for record in self._state_exb:
+                if record.get("lineage") == lineage:
+                    by_nucleus.setdefault(str(record.get("nucleus") or ""), [])
 
             suffix = "" if lineage == "modern" else "-legacy"
             other = _other_lineage(lineage)
             for nucleus, nucleus_rows in by_nucleus.items():
+                if not nucleus:
+                    continue
+                filename = _nucleus_filename(nucleus, lineage)
+                page_path = f"{SITE_DIRNAME}/nucleus/{filename}"
                 by_state: Dict[str, List[Dict[str, Any]]] = {}
                 for row in nucleus_rows:
                     by_state.setdefault(str(row.get("state_slug") or ""), []).append(row)
+                for record in self._state_exb:
+                    if record.get("nucleus") == nucleus and record.get("lineage") == lineage:
+                        by_state.setdefault(str(record.get("state_slug") or ""), [])
 
                 groups = []
                 for state_slug in sorted(by_state):
                     state_rows = by_state[state_slug]
-                    heading = state_rows[0].get("state_label") or state_slug
+                    heading = (
+                        state_rows[0].get("state_label")
+                        if state_rows
+                        else None
+                    )
+                    heading_latex = state_rows[0].get("state_latex") if state_rows else None
+                    state_notes = [
+                        record for record in self._state_exb
+                        if record.get("nucleus") == nucleus
+                        and record.get("state_slug") == state_slug
+                        and record.get("lineage") == lineage
+                    ]
+                    if not heading and state_notes:
+                        heading = state_notes[0].get("state_label") or state_slug
+                        heading_latex = state_notes[0].get("state_latex")
                     table_id = (
                         f"{_nucleus_slug(nucleus)}-{state_slug}{suffix}".replace(
                             "--to--", "-to-"
@@ -1081,16 +1131,15 @@ class SiteBuilder:
                     )
                     groups.append(
                         {
-                            "heading": heading,
-                            "heading_latex": state_rows[0].get("state_latex"),
+                            "heading": heading or state_slug,
+                            "heading_latex": heading_latex,
                             "table_id": table_id,
                             "rows": state_rows,
                             "exports": _exports(state_rows),
+                            "extrapolations": _linked_extrapolations(state_notes, page_path),
                         }
                     )
 
-                filename = _nucleus_filename(nucleus, lineage)
-                page_path = f"{SITE_DIRNAME}/nucleus/{filename}"
                 if nucleus in (nuclei_by_lineage.get(other) or set()):
                     other_target = _nucleus_path(nucleus, other)
                 else:
@@ -1106,7 +1155,18 @@ class SiteBuilder:
                     self.site_root / "nucleus" / filename,
                     template,
                     nucleus=nucleus,
-                    nucleus_label=nucleus_rows[0].get("nucleus_label") or nucleus,
+                    nucleus_label=(
+                        nucleus_rows[0].get("nucleus_label")
+                        if nucleus_rows
+                        else next(
+                            (
+                                record.get("nucleus_label")
+                                for record in self._state_exb
+                                if record.get("nucleus") == nucleus
+                            ),
+                            nucleus,
+                        )
+                    ),
                     groups=groups,
                     statuses=STATUSES,
                     hide_probing=_hide_probing_default(nucleus_rows),
@@ -1226,6 +1286,16 @@ class SiteBuilder:
                     page_path,
                 ),
                 bundle_href=_href(page_path, str(row.get("bundle_path") or "")),
+                state_extrapolations=_linked_extrapolations(
+                    matching_state(
+                        self._state_exb,
+                        nucleus=nucleus,
+                        state_slug_value=str(row.get("state_slug") or ""),
+                        potential=row.get("potential"),
+                        lineage=lineage,
+                    ),
+                    page_path,
+                ),
                 exports=_exports([row]),
                 statuses=STATUSES,
                 **self._page_chrome(
@@ -1236,6 +1306,45 @@ class SiteBuilder:
                     record_count=1,
                     lineage_modern_href=modern_href,
                     lineage_legacy_href=legacy_href,
+                ),
+            )
+
+    def _render_extrapolation_pages(
+        self,
+        environment,
+        lineage_counts: Mapping[str, int],
+    ) -> None:
+        """One detail page per state supplement, opened by the row's chevron."""
+        template = environment.get_template("extrapolation_b.html")
+        for record in self._state_exb:
+            page = str(record.get("page") or "")
+            if not page:
+                continue
+            page_path = f"{SITE_DIRNAME}/results/{page}"
+            item = _linked_extrapolations([record], page_path)[0]
+            lineage = str(record.get("lineage") or "modern")
+            nucleus = str(record.get("nucleus") or "")
+            self._render(
+                self.site_root / "results" / page,
+                template,
+                item=item,
+                nucleus_href=_href(page_path, _nucleus_path(nucleus, lineage)),
+                **self._page_chrome(
+                    root="../",
+                    page_path=page_path,
+                    lineage=lineage,
+                    lineage_counts=lineage_counts,
+                    record_count=1,
+                    lineage_modern_href=(
+                        None
+                        if lineage == "modern"
+                        else _href(page_path, _catalogue_path("modern", at_root=False))
+                    ),
+                    lineage_legacy_href=(
+                        None
+                        if lineage == "legacy"
+                        else _href(page_path, _catalogue_path("legacy", at_root=False))
+                    ),
                 ),
             )
 
@@ -1293,7 +1402,7 @@ class SiteBuilder:
         for stem in _ordered_plot_stems(row, plot_stems):
             target = by_key[f"{stem}_plot"]
             data = by_key.get(f"{stem}_data")
-            csv_path = by_key.get(f"{stem}_data_csv")
+            csv_path = _plot_csv(by_key, stem)
             plots.append(
                 {
                     "name": Path(target).name,
@@ -1315,7 +1424,18 @@ _PLOT_CAPTIONS = {
     "energy_minima_vs_nmax": "Energy minima vs Nmax",
     "predictions_at_nmax300": "Predictions at Nmax = 300",
     "ensemble_validation_loss": "Ensemble validation loss",
+    "extrapolation_b": "Extrapolation B",
+    "extrapolation_b_successive": "Extrapolation B, successive triplets",
 }
+
+
+def _plot_csv(by_key: Mapping[str, str], stem: str) -> Optional[str]:
+    """CSV next to a plot.
+
+    ``{stem}_data_csv`` is a copy of the plot table. ``{stem}_curve_csv`` is the
+    compact Extrapolation B curve, used when that copy is not present.
+    """
+    return by_key.get(f"{stem}_data_csv") or by_key.get(f"{stem}_curve_csv")
 
 
 def _plot_caption(stem: str) -> str:

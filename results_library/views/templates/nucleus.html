@@ -39,6 +39,8 @@
 {% endif %}
 
 {% for group in groups %}
-{{ table_block(group.rows, group.heading, group.table_id, root, group.exports, group.heading_latex) }}
+{% if group.rows or group.extrapolations %}
+{{ table_block(group.rows, group.heading, group.table_id, root, group.exports, group.heading_latex, group.extrapolations) }}
+{% endif %}
 {% endfor %}
 {% endblock %}

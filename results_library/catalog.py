@@ -541,6 +541,19 @@ def flatten_record(
         row["provenance_check_n_rows"] = check.get("n_rows")
         row["provenance_check_n_rows_matched"] = check.get("n_rows_matched")
 
+    extrapolation = record.get("extrapolation_b")
+    if isinstance(extrapolation, dict):
+        row["exb_method"] = extrapolation.get("method")
+        row["exb_quoted_hOmega"] = extrapolation.get("quoted_hOmega")
+        row["exb_quoted_E_inf"] = extrapolation.get("quoted_E_inf")
+        row["exb_selection_rule"] = extrapolation.get("selection_rule")
+        row["exb_signed_delta"] = extrapolation.get("signed_delta")
+        row["exb_absolute_delta"] = extrapolation.get("absolute_delta")
+        row["exb_fit_valid"] = extrapolation.get("fit_valid")
+        nmax = extrapolation.get("nmax")
+        if isinstance(nmax, (list, tuple)):
+            row["exb_nmax"] = LIST_SEPARATOR.join(str(item) for item in nmax)
+
     # Human layer wins over the record's default status.
     row.update(merge_annotation(record, annotations.get(result_id, {})))
     row["tags"] = LIST_SEPARATOR.join(row.get("tags") or [])

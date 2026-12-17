@@ -764,7 +764,11 @@
   function renderNucleus() {
     var fams = families(state.lib).filter(function (f) { return f.nucleus === state.nuc; });
     var label = nucHtml(state.nuc);
-    if (!fams.length) return ($("main").innerHTML = '<p class="empty">No ' + state.lib + " results for " + label + '. <a href="' + route(state.lib) + '">Back to the overview</a>.</p>');
+    if (!fams.length) {
+      var alone = stateExbList(state.nuc).filter(function (s) { return s.lineage === state.lib; });
+      if (!alone.length) return ($("main").innerHTML = '<p class="empty">No ' + state.lib + " results for " + label + '. <a href="' + route(state.lib) + '">Back to the overview</a>.</p>');
+      return ($("main").innerHTML = '<div class="stack"><div><div class="crumbs"><a href="' + route(state.lib) + '">' + libName(state.lib) + "</a><span>/</span><span>" + label + '</span></div><h1>' + label + "</h1><p class=\"lede\">No calculation results. Extrapolation B is stored for the state.</p></div>" + stateExbPanel(state.nuc, null, null, state.lib) + "</div>");
+    }
     var total = fams.reduce(function (a, f) { return a + f.rows.length; }, 0);
     var states = statesOf(fams);
     var hasScheme = states.filter(excOf).length >= 2;
@@ -795,6 +799,7 @@
     var other = state.lib === "legacy" ? "modern" : "legacy";
     var twins = families(other).filter(function (f) { return f.nucleus === state.nuc; });
     if (twins.length) h += '<p class="hint">' + label + " also has " + plural(twins.length, "family", "families") + ' in the <a href="' + route(other, "n", state.nuc) + '">' + other + " library</a>.</p>";
+    h += stateExbPanel(state.nuc, null, null, state.lib);
     $("main").innerHTML = h + "</div>";
   }
 
@@ -898,6 +903,35 @@
     return s;
   }
 
+  function stateExbList(nucleus, stateSlug, potential, lineage) {
+    return (CAT.state_extrapolations || []).filter(function (s) {
+      if (s.nucleus !== nucleus) return false;
+      if (lineage && s.lineage !== lineage) return false;
+      if (stateSlug && s.state_slug !== stateSlug) return false;
+      if (potential && s.potential !== potential) return false;
+      return true;
+    });
+  }
+
+  function stateExbPanel(nucleus, stateSlug, potential, lineage) {
+    var items = stateExbList(nucleus, stateSlug, potential, lineage);
+    if (!items.length) return "";
+    var hint = stateSlug
+      ? "For this state and interaction. Not a result median, a selection, or the headline. Eabs is the energy that was fitted."
+      : "For these states and interactions. Not a result median, a selection, or a headline. Eabs is the energy that was fitted.";
+    var o = '<div class="panel"><div class="panel-h"><h2>Extrapolation B</h2><span class="hint">' + hint + "</span></div><div class=\"panel-b\"><ul class=\"files\">";
+    items.forEach(function (s) {
+      o += "<li>" + (stateSlug ? "" : esc(s.state_label) + " · ") + esc(s.potential) + " · " + esc(s.run_stamp) + " · E∞ " + esc(num(s.quoted_E_inf));
+      if (s.quoted_hOmega != null) o += " at ħΩ " + esc(num(s.quoted_hOmega));
+      o += " · fitted " + esc(s.energy_column || "Eabs");
+      if (s.plot) o += ' <a href="' + href(s.plot) + '">plot</a>';
+      if (s.data) o += ' <a href="' + href(s.data) + '">parquet</a>';
+      if (s.csv) o += ' <a href="' + href(s.csv) + '">curve CSV</a>';
+      o += "</li>";
+    });
+    return o + "</ul></div></div>";
+  }
+
   function renderFamily() {
     var f = family(state.lib, state.fam);
     if (!f) return ($("main").innerHTML = '<p class="empty">That family is not in the ' + state.lib + ' library. <a href="' + route(state.lib) + '">Back to the overview</a>.</p>');
@@ -950,6 +984,8 @@
       o += '<td><span class="chips">' + used.map(paperChip).join("") + "</span></td></tr>";
     });
     o += "</tbody></table></div></div>";
+
+    o += stateExbPanel(f.nucleus, f.head.state_slug, f.head.potential, f.head.lineage);
 
     var figs = CAT.figures.filter(function (fig) { return f.rows.some(function (r) { return fig.results.indexOf(r.id) >= 0; }); });
     if (figs.length) o += '<div class="panel"><div class="panel-h"><h2>Comparison figures</h2></div><div class="panel-b thumbs wide">' + figs.map(figureCard).join("") + "</div></div>";

@@ -26,6 +26,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 import pandas as pd
 
 from results_library.comparisons import load_comparisons
+from results_library.state_extrapolations import load_state_extrapolations
 from results_library.views.latex import latex_table, tsv_table
 from results_library.views.site import (
     _IMAGE_SUFFIXES,
@@ -39,11 +40,13 @@ from results_library.views.site import (
     _library_files,
     _ordered_plot_stems,
     _plot_caption,
+    _plot_csv,
     _provenance_href,
     _split_joined,
     _stat_fields,
     _strip_dollars,
 )
+from results_schema.labels import axis_latex, axis_unicode
 from results_schema.nuclides import nucleus_sort_key, parse_nuclide
 from results_schema.slugs import normalize_lineage
 
@@ -168,7 +171,7 @@ def _plots(row: Mapping[str, Any]) -> List[Dict[str, Any]]:
                 "caption": _plot_caption(stem),
                 "href": _short(target, bundle),
                 "image": Path(target).suffix.lower() in _IMAGE_SUFFIXES,
-                "csv": _short(by_key.get(f"{stem}_data_csv"), bundle),
+                "csv": _short(_plot_csv(by_key, stem), bundle),
             }
         )
     return plots
@@ -221,8 +224,6 @@ def _label_tex() -> Dict[str, str]:
 
 def _axes() -> Dict[str, Dict[str, str]]:
     """The training-window axes, as the classic site labels them."""
-    from results_schema.labels import axis_latex, axis_unicode
-
     return {
         axis: {"latex": axis_latex(axis, wrap=False), "label": axis_unicode(axis)}
         for axis in ("Nmax", "hOmega")
@@ -353,12 +354,21 @@ def explorer_data(
         rows.append(row)
     rows.sort(key=lambda r: (nucleus_sort_key(r.get("nucleus") or ""), str(r.get("family")), str(r.get("id"))))
 
+    state_exb = load_state_extrapolations(library_root)
     nuclei = {}
     for row in rows:
         name = str(row.get("nucleus") or "")
         if name and name not in nuclei:
             nuclei[name] = {
                 "label": row.get("nucleus_label") or name,
+                "order": list(nucleus_sort_key(name)[:3]),
+                "chart": _nucleus_coordinates(name),
+            }
+    for record in state_exb:
+        name = str(record.get("nucleus") or "")
+        if name and name not in nuclei:
+            nuclei[name] = {
+                "label": record.get("nucleus_label") or name,
                 "order": list(nucleus_sort_key(name)[:3]),
                 "chart": _nucleus_coordinates(name),
             }
@@ -386,6 +396,7 @@ def explorer_data(
         "matrix": matrix_columns(records),
         "figures": figures,
         "rows": rows,
+        "state_extrapolations": state_exb,
     }
 
 

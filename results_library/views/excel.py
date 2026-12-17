@@ -20,6 +20,7 @@ from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
+from results_library.state_extrapolations import load_state_extrapolations
 from results_schema.labels import axis_unicode
 from results_schema.nuclides import nucleus_sort_key
 
@@ -117,11 +118,15 @@ def build_workbook(
     workbook.remove(workbook.active)
     used_names: set[str] = set()
 
-    headers = [header for header, _ in _COLUMNS] + [header for header, _ in _LINK_COLUMNS] + ["Details"]
+    base_headers = (
+        [header for header, _ in _COLUMNS]
+        + [header for header, _ in _LINK_COLUMNS]
+        + ["Details"]
+    )
 
     if frame.empty:
         sheet = workbook.create_sheet(_safe_sheet_name("results", used_names))
-        sheet.append(headers)
+        sheet.append(base_headers)
         _style_header(sheet, Font, Alignment)
         note = (
             "No results to show."
@@ -137,6 +142,7 @@ def build_workbook(
         )
         for nucleus in ordered_nuclei:
             rows = frame.loc[frame["nucleus"] == nucleus]
+            headers = list(base_headers)
             sheet = workbook.create_sheet(_safe_sheet_name(str(nucleus), used_names))
             sheet.append(headers)
             _style_header(sheet, Font, Alignment)
@@ -155,13 +161,16 @@ def build_workbook(
                 else rows
             )
             for _, record in ordered.iterrows():
-                _append_row(sheet, record, library_root, get_column_letter)
+                _append_row(sheet, record)
 
             _autosize(sheet, get_column_letter)
             sheet.freeze_panes = "A2"
 
     summary = workbook.create_sheet(_safe_sheet_name("about", used_names), 0)
     _write_about(summary, catalog, frame, Font)
+    _write_state_extrapolations(
+        workbook, library_root, used_names, Font, Alignment, get_column_letter
+    )
 
     path = library_root / WORKBOOK_FILENAME
     try:
@@ -181,7 +190,7 @@ def _style_header(sheet, Font, Alignment) -> None:
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
 
-def _append_row(sheet, record, library_root: Path, get_column_letter) -> None:
+def _append_row(sheet, record) -> None:
     values = []
     for _, key in _COLUMNS:
         value = _clean(record.get(key))
@@ -214,6 +223,48 @@ def _append_row(sheet, record, library_root: Path, get_column_letter) -> None:
     for offset, (_, key) in enumerate(_COLUMNS, start=1):
         if key in ("median", "err_low", "err_high"):
             sheet.cell(row=row_index, column=offset).number_format = "0.000"
+
+
+def _write_state_extrapolations(
+    workbook, library_root: Path, used_names: set[str], Font, Alignment, get_column_letter
+) -> None:
+    """One sheet of state records. They are not rows of a result sheet."""
+    records = load_state_extrapolations(library_root)
+    if not records:
+        return
+    sheet = workbook.create_sheet(_safe_sheet_name("Extrapolation B", used_names))
+    headers = [
+        "Nucleus", "State", "Potential", "Run", "E∞", "Selected ħΩ",
+        "Fitted column", "Sheet", "Plot", "Parquet", "Curve CSV",
+    ]
+    sheet.append(headers)
+    _style_header(sheet, Font, Alignment)
+    for record in records:
+        sheet.append([
+            record.get("nucleus"),
+            record.get("state_label"),
+            record.get("potential"),
+            record.get("run_stamp"),
+            record.get("quoted_E_inf"),
+            record.get("quoted_hOmega"),
+            record.get("energy_column"),
+            record.get("source_sheet"),
+            None,
+            None,
+            None,
+        ])
+        row_index = sheet.max_row
+        for column, key in ((9, "plot"), (10, "data"), (11, "csv")):
+            target = record.get(key)
+            cell = sheet.cell(row=row_index, column=column)
+            if target:
+                cell.value = headers[column - 1]
+                cell.hyperlink = str(target).replace("/", "\\")
+                cell.style = "Hyperlink"
+        sheet.cell(row=row_index, column=5).number_format = "0.000"
+        sheet.cell(row=row_index, column=6).number_format = "0.0"
+    _autosize(sheet, get_column_letter)
+    sheet.freeze_panes = "A2"
 
 
 def _autosize(sheet, get_column_letter, minimum: int = 8, maximum: int = 46) -> None:

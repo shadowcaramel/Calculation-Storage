@@ -48,6 +48,7 @@ layout by ``v1->v2``, then follows the same in-memory step to version 3.
 | `available` | 1 | | list[str] | Which artifact kinds actually exist, so views only offer real downloads. |
 | `artifacts` | 1 | | table | Artifact key to filename, relative to the bundle directory. |
 | `column_labels` | 1 | | table | Display forms for input columns and observables, copied from `[postprocessing.prediction_plots.labels]` at capture. Each entry has `display`, `unicode`, optional `latex` and `unit`. Views use these so HTML shows `ħΩ` rather than `hOmega`. Older records lack this table; the catalog then applies the schema defaults. |
+| `extrapolation_b` | 3 | | table | Optional companion on an absolute-energy `result.json` when Extrapolation B ran for that capture. Same object as the state supplement below. It does not replace `computed.median`, `uncertainty_method`, or `variant.selection_set`. Absent when B did not run, and never written onto a threshold, excitation energy, relative energy, or radius bundle. |
 
 ## `subject`
 
@@ -187,7 +188,111 @@ is one output of its own network.
 | `provenance_check` | 1 | | table | Summary of the optional S→P numerical gate (`verdict`, distinctive/row counts). `source` is the first dump checked; `sources` lists every dump. Absent when the check was off. |
 
 Nothing in `provenance` is scraped from inside a workbook; these come from the
-config the pipeline already reads.
+config the pipeline already reads. Attaching Extrapolation B does not change
+this block, the ensemble median, or the selection set.
+
+## `extrapolation_b` (optional object on an ANN `result.json`)
+
+Present only when `[extrapolation_b].enabled` is true and the captured column
+is an absolute energy (`Eabs`). The ANN `computed` table, including `median`
+and `uncertainty_method`, stays the ensemble result. `variant.selection_set`
+stays the ANN selection (`final`, `all_models`, or that run's filter name).
+`quoted_E_inf` is not copied into `median`, and `uncertainty_method` is not
+rewritten to a name that starts with `extrapolation_b`.
+
+The same artifact keys are added beside the existing ANN plots. `available`
+gains the stem `extrapolation_b`, and `extrapolation_b_successive` only when
+the successive figure exists. This attachment is one row's extra files. It is
+not the state supplement, and it is not copied onto the other observables of
+that state.
+
+| Field | Since | Retired | Type | Meaning |
+| --- | --- | --- | --- | --- |
+| `method` | 3 | | str | `three_point_exponential`. |
+| `quoted_hOmega` | 3 | | float | Selected frequency, in MeV. |
+| `quoted_E_inf` | 3 | | float | \(E_\infty\) at that frequency, in MeV. Not an ensemble median. |
+| `selection_rule` | 3 | | str | Which rule produced the quote: `at_or_above_variational_minimum`, `gap_minimum`, or `selected_homega`. |
+| `at_or_above_variational_minimum` | 3 | | bool | Whether the at-or-above cut was on. This does not rename `selection_rule`. |
+| `homega_min`, `homega_max` | 3 | | float | Inclusive selection bounds, in MeV. Omitted when that side is the full solved grid. |
+| `variational_hOmega` | 3 | | float | Minimum of the full largest-space curve, in MeV. Found before the selection bounds are applied. |
+| `signed_delta` | 3 | | float | \(E_\infty\)(lower) − \(E_\infty\)(upper) at `quoted_hOmega`, in MeV. Omitted when there is no second triplet or the selected fit is not valid. |
+| `absolute_delta` | 3 | | float | Magnitude of `signed_delta`, in MeV. Omitted in the same cases. |
+| `window_mev` | 3 | | float | Full width of the \(E_\infty\) window, in MeV. Default 8. Centered on the variational minimum, not on the selected frequency. |
+| `window_center` | 3 | | str | `variational_minimum`. |
+| `window_half_range` | 3 | | float | Half the spread of finite \(E_\infty\) inside that window, in MeV. Null when fewer than two points fall inside it. |
+| `gap_fraction` | 3 | | float | Dimensionless fraction. Default 0.2. |
+| `gap_fraction_term` | 3 | | float | `gap_fraction` times \(\|E(N_{\max})-E_\infty\|\) at the selected frequency, in MeV. |
+| `broader_uncertainty` | 3 | | float | Maximum of \(\|\Delta\|\), `window_half_range`, and `gap_fraction_term`, in MeV. Null unless all three exist. |
+| `fit_valid` | 3 | | bool | Whether the selected three-point fit is valid. |
+| `supported` | 3 | | bool | Whether the method checks all passed. False when the largest \(N_{\max}\) is below 8 or the second triplet is missing; that does not erase a valid fit. |
+| `nmax` | 3 | | list[float] | Upper triplet. |
+| `lower_nmax` | 3 | | list[float] | Previous triplet. Omitted when there is none. |
+
+`selection_rule` for the default search is `at_or_above_variational_minimum`
+when that boolean is true. `gap_minimum` is the other automatic rule, the 2009
+minimum of \(\|E_\infty-E(N_{\max})\|\) on the whole candidate grid. It is
+stored only when that rule is the one that was run. A manual pin is
+`selected_homega`. Setting `selection = "gap_minimum"` together with
+`at_or_above_variational_minimum = true` is rejected.
+
+Artifact keys, relative to the bundle directory. The filename contains the
+fitted column. For absolute energy that column is `Eabs`. One image is
+registered; the PNG beside the JPEG is not.
+
+| Key | Filename | `available` stem |
+| --- | --- | --- |
+| `extrapolation_b_plot` | `extrapolation_b_Eabs.jpg` | `extrapolation_b` |
+| `extrapolation_b_data` | `extrapolation_b_Eabs.parquet` | same stem |
+| `extrapolation_b_curve_csv` | `extrapolation_b_Eabs_curve.csv` | same stem |
+| `extrapolation_b_successive_plot` | `extrapolation_b_Eabs_successive.jpg` | `extrapolation_b_successive`, only if the file exists |
+| `extrapolation_b_record` | `extrapolation_b_record.json` | not a stem |
+
+`extrapolation_b_Eabs_curve.csv` is the upper curve only. Header exactly
+`hOmega,E_inf,selected`. `selected` is the lowercase text `true` or `false`,
+with one `true` when a quote exists. Solved frequencies only, sorted by
+`hOmega`. The Parquet file is the plot backing table, columns in order:
+`series`, `triplet`, `Nmax`, `hOmega`, `energy`, `distance`, `selected`,
+`signed_delta`, `absolute_delta`, `fit_valid`. `distance` is null on raw rows
+and \(\|E(N_{\max})-E_\infty\|\) on extrapolation rows. Do not use the key
+`extrapolation_b_data_csv`; that name would mean a CSV copy of the Parquet.
+
+## State supplement (`extrapolation_b.json`)
+
+Not a `result.json`, not a catalog row, and not a headline. One file per
+nucleus, state, potential, and run:
+
+```
+bundles/{lineage}/{nucleus}/{state_slug}/extrapolation_b/{run_stamp}/extrapolation_b.json
+```
+
+`state_slug` has no observable in it. The 17C ground state is
+`17C/3_2p-T5_2-n1`. `run_stamp` is `YYYY-MM-DD_HH-MM-SS`. `lineage` for this
+code is `modern`. A later run is another directory under `extrapolation_b/`.
+The result scanner ignores this file. Views may show the same record beside
+every observable of that nucleus, state, and potential, including a legacy
+absolute energy and a modern threshold. A state with no result bundles still
+gets the directory.
+
+The file carries `schema_version` 3, `record_kind` = `state_extrapolation_b`,
+`nucleus`, `state` (`J2`, `parity`, `T2`, `index`, matching the directory
+slug), `potential`, `run_stamp`, `lineage`, `provenance`, the
+`extrapolation_b` object above, `available`, and `artifacts`. It does not
+carry `computed`, `observable`, `selection_set`, `variant`, `ensemble`,
+`training`, a result `id`, or a median.
+
+`provenance` here is only the fit's origin, not the ANN provenance table:
+
+| Field | Since | Type | Meaning |
+| --- | --- | --- | --- |
+| `energy_column` | 3 | str | Fitted input. `Eabs` for this absolute-energy method. The column name in the artifact filenames. |
+| `source_workbook` | 3 | str | Prepared workbook basename. |
+| `source_sheet` | 3 | str | Long-workbook sheet, `(J^π,T)(n)`. |
+| `run_dir` | 3 | str | Name of the Extrapolation B run directory, not an ANN run directory and not a full private path. |
+| `code_version` | 3 | str | Git commit or tag that wrote the file. |
+| `created_at` | 3 | str | ISO-8601 UTC timestamp. |
+
+`extrapolation_b_record.json` repeats the solve summary. It is not a second
+identity. The catalog does not parse it.
 
 ## `annotations.toml` (human layer, not part of `result.json`)
 
