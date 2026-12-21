@@ -26,6 +26,18 @@ _ARTIFACT_DATA = "extrapolation_b_data"
 _ARTIFACT_CSV = "extrapolation_b_curve_csv"
 
 
+def _state_display(
+    state: Mapping[str, Any], label: str, latex: str
+) -> tuple[str, str]:
+    """Always show the state index, including ``(1)``."""
+    index = int(state.get("index") or 1)
+    if index != 1:
+        return label, latex
+    display = f"{label}({index})"
+    body = latex[1:-1] if latex.startswith("$") and latex.endswith("$") else latex
+    return display, f"${body}({index})$"
+
+
 def _state_slug_of(state: Mapping[str, Any]) -> str:
     return state_slug(
         int(state["J2"]),
@@ -240,6 +252,7 @@ def _view(
     try:
         label = state_unicode(state)
         latex = state_latex(state)
+        display, display_latex = _state_display(state, label, latex)
     except (KeyError, TypeError, ValueError):
         return None
     block = data.get("extrapolation_b") if isinstance(data.get("extrapolation_b"), Mapping) else {}
@@ -273,6 +286,8 @@ def _view(
         "state_slug": slug,
         "state_label": label,
         "state_latex": latex,
+        "state_display": display,
+        "state_display_latex": display_latex,
         "potential": str(data.get("potential") or ""),
         "run_stamp": stamp,
         "run_date_label": format_run_date_label(stamp),

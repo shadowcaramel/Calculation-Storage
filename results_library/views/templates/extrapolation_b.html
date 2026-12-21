@@ -8,7 +8,7 @@
 {% endblock %}
 
 {% block content %}
-<h1>{{ item.nucleus_label or item.nucleus }} {{ tex(item.state_latex, item.state_label) }} Extrapolation B</h1>
+<h1>{{ item.nucleus_label or item.nucleus }} {{ tex(item.state_display_latex or item.state_latex, item.state_display or item.state_label) }} Extrapolation B</h1>
 
 <p class="value-headline">
   E∞ =

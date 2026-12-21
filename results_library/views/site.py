@@ -330,6 +330,10 @@ def _linked_extrapolations(
         for key in ("plot", "data", "csv"):
             target = record.get(key)
             item[f"{key}_href"] = _href(page_path, str(target)) if target else None
+        page = record.get("page")
+        item["page_href"] = (
+            _href(page_path, f"{SITE_DIRNAME}/results/{page}") if page else None
+        )
         linked.append(item)
     return linked
 
@@ -1102,28 +1106,12 @@ class SiteBuilder:
                 by_state: Dict[str, List[Dict[str, Any]]] = {}
                 for row in nucleus_rows:
                     by_state.setdefault(str(row.get("state_slug") or ""), []).append(row)
-                for record in self._state_exb:
-                    if record.get("nucleus") == nucleus and record.get("lineage") == lineage:
-                        by_state.setdefault(str(record.get("state_slug") or ""), [])
 
                 groups = []
                 for state_slug in sorted(by_state):
                     state_rows = by_state[state_slug]
-                    heading = (
-                        state_rows[0].get("state_label")
-                        if state_rows
-                        else None
-                    )
+                    heading = state_rows[0].get("state_label") if state_rows else None
                     heading_latex = state_rows[0].get("state_latex") if state_rows else None
-                    state_notes = [
-                        record for record in self._state_exb
-                        if record.get("nucleus") == nucleus
-                        and record.get("state_slug") == state_slug
-                        and record.get("lineage") == lineage
-                    ]
-                    if not heading and state_notes:
-                        heading = state_notes[0].get("state_label") or state_slug
-                        heading_latex = state_notes[0].get("state_latex")
                     table_id = (
                         f"{_nucleus_slug(nucleus)}-{state_slug}{suffix}".replace(
                             "--to--", "-to-"
@@ -1136,9 +1124,21 @@ class SiteBuilder:
                             "table_id": table_id,
                             "rows": state_rows,
                             "exports": _exports(state_rows),
-                            "extrapolations": _linked_extrapolations(state_notes, page_path),
                         }
                     )
+
+                nucleus_exb = [
+                    record
+                    for record in self._state_exb
+                    if record.get("nucleus") == nucleus and record.get("lineage") == lineage
+                ]
+                nucleus_exb.sort(
+                    key=lambda record: (
+                        str(record.get("state_slug") or ""),
+                        str(record.get("potential") or ""),
+                        str(record.get("run_stamp") or ""),
+                    )
+                )
 
                 if nucleus in (nuclei_by_lineage.get(other) or set()):
                     other_target = _nucleus_path(nucleus, other)
@@ -1168,6 +1168,7 @@ class SiteBuilder:
                         )
                     ),
                     groups=groups,
+                    extrapolations=_linked_extrapolations(nucleus_exb, page_path),
                     statuses=STATUSES,
                     hide_probing=_hide_probing_default(nucleus_rows),
                     selection_tabs=tabs,
@@ -1328,7 +1329,8 @@ class SiteBuilder:
                 self.site_root / "results" / page,
                 template,
                 item=item,
-                nucleus_href=_href(page_path, _nucleus_path(nucleus, lineage)),
+                nucleus_href=_href(page_path, _nucleus_path(nucleus, lineage))
+                + "#extrapolation-b",
                 **self._page_chrome(
                     root="../",
                     page_path=page_path,

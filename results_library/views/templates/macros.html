@@ -72,7 +72,7 @@
 {% endmacro %}
 
 {% from "_icons.html" import icon %}
-{% macro table_block(rows, heading, table_id, root, exports, heading_latex=None, extrapolations=None) %}
+{% macro table_block(rows, heading, table_id, root, exports, heading_latex=None) %}
 <section class="table-block">
   <div class="table-head">
     <h2>{{ tex(heading_latex, heading) }}</h2>
@@ -124,25 +124,49 @@
         <td><a class="row-open" href="{{ root }}results/{{ row.page }}" aria-label="Open">{{ icon("chevron-right") }}</a></td>
       </tr>
       {% endfor %}
-      {% for item in extrapolations or [] %}
-      <tr class="exb-row{% if loop.first %} exb-first{% endif %}" data-search="Extrapolation B {{ item.state_label }} {{ item.potential }}"
-          data-href="{{ root }}results/{{ item.page }}">
-        <td data-value="{{ item.run_datetime or '' }}">{{ item.run_date_label or "" }}</td>
+    </tbody>
+  </table>
+  {% if not rows %}<p class="empty">No results yet.</p>{% endif %}
+</section>
+{% endmacro %}
+
+{% macro exb_table(items, root) %}
+<section class="table-block">
+  <div class="table-head">
+    <h2>Extrapolation B</h2>
+  </div>
+  <p class="hint">One E∞ value per state. This is not an ensemble median, a selection, or an ANN result.</p>
+  <table class="results">
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>Nucleus</th>
+        <th>State</th>
+        <th>Observable</th>
+        <th>Potential</th>
+        <th>Value</th>
+        <th>{{ tex(nmax_latex, nmax_label) }}</th>
+        <th>{{ tex(hw_latex, hw_label) }}</th>
+        <th>Status</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in items %}
+      <tr class="exb-row" data-href="{{ item.page_href or (root + 'results/' + item.page) }}">
+        <td>{{ item.run_date_label or "" }}</td>
         <td>{{ item.nucleus_label or item.nucleus }}</td>
-        <td data-value="{{ item.state_label or item.state_slug }}">{{ tex(item.state_latex, item.state_label or item.state_slug) }}</td>
+        <td>{{ tex(item.state_display_latex or item.state_latex, item.state_display or item.state_label or item.state_slug) }}</td>
         <td>Eabs <span class="unit">(MeV)</span></td>
         <td>{{ item.potential or "unspecified" }}</td>
-        <td></td>
-        <td class="num" data-value="{{ item.quoted_E_inf if item.quoted_E_inf is not none else '' }}">{{ item.value_label }}</td>
-        <td></td>
+        <td class="num">{{ item.value_label }}</td>
         <td class="num">{{ item.nmax_range or "" }}</td>
-        <td class="num">{{ item.homega_range or "" }}</td>
+        <td class="num">{% if item.quoted_hOmega is not none %}{{ item.quoted_hOmega }}{% endif %}{% if item.quoted_hOmega is not none and item.homega_range %} · {% endif %}{{ item.homega_range or "" }}</td>
         <td><span class="status status-exb">Extrapolation B</span></td>
-        <td><a class="row-open" href="{{ root }}results/{{ item.page }}" aria-label="Open">{{ icon("chevron-right") }}</a></td>
+        <td><a class="row-open" href="{{ item.page_href or (root + 'results/' + item.page) }}" aria-label="Open">{{ icon("chevron-right") }}</a></td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
-  {% if not rows and not extrapolations %}<p class="empty">No results yet.</p>{% endif %}
 </section>
 {% endmacro %}

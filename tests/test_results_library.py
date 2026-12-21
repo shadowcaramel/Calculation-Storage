@@ -2152,11 +2152,16 @@ class TestExtrapolationB:
         assert "1.500" in eabs_page or "1.5" in eabs_page
         nucleus = (library / "site" / "nucleus" / "17C.html").read_text(encoding="utf-8")
         assert "5/2" in nucleus
+        assert 'data-nucleus-tab="exb"' in nucleus
+        assert "Extrapolation B" in nucleus
         assert 'class="exb-row' in nucleus
         assert "16 Dec 2026" in nucleus
         assert "-112.349" in nucleus
         assert "[2, 6]" in nucleus
+        assert "(3/2" in nucleus and "(1)" in nucleus
         assert "Curve CSV" not in nucleus
+        results_pane = nucleus.split('data-nucleus-pane="exb"', 1)[0]
+        assert 'class="exb-row' not in results_pane
         detail_name = "17C__3_2p-T5_2-n1__modern__2026-12-16_09-00-00.html"
         assert f"results/{detail_name}" in nucleus
         detail = (library / "site" / "results" / detail_name).read_text(encoding="utf-8")
@@ -2185,11 +2190,13 @@ class TestExtrapolationB:
         assert "For this state and interaction" not in explorer_js
         assert "stateExbPanel" not in explorer_js
         assert "data-open-exb" in explorer_js
+        assert 'data-nview="exb"' in explorer_js
         assert ">Plot</a></li>" in explorer_js
         assert ">Parquet</a></li>" in explorer_js
         assert ">Curve CSV</a></li>" in explorer_js
         assert '">plot</a>' not in explorer_js
         assert '">parquet</a>' not in explorer_js
+        assert " · <a href=" in explorer_js
 
         book = load_workbook(build_workbook(library, frame, include_probing=True))
         headers = [book["17C"].cell(1, column).value for column in range(1, book["17C"].max_column + 1)]
