@@ -2176,6 +2176,20 @@ class TestExtrapolationB:
             "3_2p-T5_2-n1",
             "5_2p-T5_2-n1",
         }
+        first = payload["state_extrapolations"][0]
+        assert first["run_date_label"] == "16 Dec 2026"
+        assert first["value_label"] == "-112.349"
+        assert first["nmax_range"] == "[2, 6]"
+        assert {row["state_slug"] for row in payload["rows"]} == {"3_2p-T5_2-n1"}
+        explorer_js = (library / "explorer" / "explorer.js").read_text(encoding="utf-8")
+        assert "For this state and interaction" not in explorer_js
+        assert "stateExbPanel" not in explorer_js
+        assert "data-open-exb" in explorer_js
+        assert ">Plot</a></li>" in explorer_js
+        assert ">Parquet</a></li>" in explorer_js
+        assert ">Curve CSV</a></li>" in explorer_js
+        assert '">plot</a>' not in explorer_js
+        assert '">parquet</a>' not in explorer_js
 
         book = load_workbook(build_workbook(library, frame, include_probing=True))
         headers = [book["17C"].cell(1, column).value for column in range(1, book["17C"].max_column + 1)]

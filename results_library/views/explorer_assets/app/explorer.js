@@ -10,6 +10,7 @@
  *   #legacy/n/6He                one nucleus
  *   #legacy/f/<family>           one family
  *   #legacy/r/<result id>        one family, with that result in the side panel
+ *   #legacy/x/<exb key>          one Extrapolation B record, with its stats and plot
  *   #legacy/search/<query>       search one library (q=words&nuc=6He&col=rp&sort=-val)
  *   #papers                      the papers and their checks
  *   #papers/p/<paper>            one paper
@@ -29,6 +30,8 @@
   var ROWS = CAT.rows;
   var BY_ID = {};
   ROWS.forEach(function (r) { BY_ID[r.id] = r; });
+  var EXB = {};
+  (CAT.state_extrapolations || []).forEach(function (s) { EXB[exbKey(s)] = s; });
   var LIBS = ["modern", "legacy"];
   var STATUS_ORDER = ["published", "working", "probing", "superseded"];
   var THEME_KEY = "results-theme";
@@ -47,7 +50,7 @@
     p.loose.forEach(function (c) { (CHECKS_BY_RESULT[c.result] = CHECKS_BY_RESULT[c.result] || []).push({ paper: p, material: null, check: c }); });
   });
 
-  var state = { lib: "modern", view: null, search: null, nuc: null, fam: null, sel: null, paper: null, pot: null, nview: "scheme", facets: {}, facetFam: null, xaxis: null, zoom: true, sort: { key: "date", dir: -1 } };
+  var state = { lib: "modern", view: null, search: null, nuc: null, fam: null, sel: null, exb: null, paper: null, pot: null, nview: "scheme", facets: {}, facetFam: null, xaxis: null, zoom: true, sort: { key: "date", dir: -1 } };
 
   // ---- helpers ---------------------------------------------------------
 
@@ -93,6 +96,13 @@
     if (state.lib === "papers" && state.paper) return paperRoute(state.paper, id);
     var r = BY_ID[id];
     return route(r ? r.lineage : state.lib, "r", id);
+  }
+  function exbKey(s) {
+    return [s.nucleus, s.state_slug, s.lineage, s.run_stamp].join("/");
+  }
+  function exbRoute(key) {
+    var s = EXB[key];
+    return route(s ? s.lineage : state.lib, "x", key);
   }
   function paperChip(p) {
     return CAT.papers && PAPER_BY_ID[p.id]
@@ -767,7 +777,7 @@
     if (!fams.length) {
       var alone = stateExbList(state.nuc).filter(function (s) { return s.lineage === state.lib; });
       if (!alone.length) return ($("main").innerHTML = '<p class="empty">No ' + state.lib + " results for " + label + '. <a href="' + route(state.lib) + '">Back to the overview</a>.</p>');
-      return ($("main").innerHTML = '<div class="stack"><div><div class="crumbs"><a href="' + route(state.lib) + '">' + libName(state.lib) + "</a><span>/</span><span>" + label + '</span></div><h1>' + label + "</h1><p class=\"lede\">No calculation results. Extrapolation B is stored for the state.</p></div>" + stateExbPanel(state.nuc, null, null, state.lib) + "</div>");
+      return ($("main").innerHTML = '<div class="stack"><div><div class="crumbs"><a href="' + route(state.lib) + '">' + libName(state.lib) + "</a><span>/</span><span>" + label + '</span></div><h1>' + label + "</h1><p class=\"lede\">No calculation results. Extrapolation B is stored for the state.</p></div>" + stateExbTable(state.nuc, null, null, null, state.lib) + "</div>");
     }
     var total = fams.reduce(function (a, f) { return a + f.rows.length; }, 0);
     var states = statesOf(fams);
@@ -789,17 +799,25 @@
       ((CAT.matrix || {})[state.lib] || []).forEach(function (c) { if (c.key !== "other") c.observables.forEach(function (o) { listed[o] = 1; }); });
       var rest = fams.filter(function (f) { return !listed[f.head.observable]; });
       if (rest.length) h += '<div class="panel fams"><div class="panel-h"><h2>Other families</h2></div>' + rest.map(famRow).join("") + "</div>";
+      h += stateExbTable(state.nuc, null, null, null, state.lib);
     } else {
-      var byState = {}, order = [];
-      fams.forEach(function (f) { var k = f.head.state_label; if (!byState[k]) { byState[k] = []; order.push(k); } byState[k].push(f); });
+      var byState = {}, order = [], heads = {};
+      fams.forEach(function (f) { var k = f.head.state_label; if (!byState[k]) { byState[k] = []; order.push(k); heads[k] = f.head; } byState[k].push(f); });
+      stateExbList(state.nuc, null, null, null, state.lib).forEach(function (s) {
+        var k = s.state_label;
+        if (!byState[k]) { byState[k] = []; order.push(k); heads[k] = s; }
+      });
       h += '<div class="panel fams">';
-      order.forEach(function (k) { h += '<div class="statedivider">' + stateTex(byState[k][0].head) + "</div>" + byState[k].map(famRow).join(""); });
+      order.forEach(function (k) {
+        h += '<div class="statedivider">' + stateTex(heads[k]) + "</div>";
+        h += byState[k].map(famRow).join("");
+        h += stateExbTable(state.nuc, heads[k].state_slug, heads[k].state_label, null, state.lib);
+      });
       h += "</div>";
     }
     var other = state.lib === "legacy" ? "modern" : "legacy";
     var twins = families(other).filter(function (f) { return f.nucleus === state.nuc; });
     if (twins.length) h += '<p class="hint">' + label + " also has " + plural(twins.length, "family", "families") + ' in the <a href="' + route(other, "n", state.nuc) + '">' + other + " library</a>.</p>";
-    h += stateExbPanel(state.nuc, null, null, state.lib);
     $("main").innerHTML = h + "</div>";
   }
 
@@ -903,33 +921,36 @@
     return s;
   }
 
-  function stateExbList(nucleus, stateSlug, potential, lineage) {
+  function stateExbList(nucleus, stateSlug, stateLabel, potential, lineage) {
     return (CAT.state_extrapolations || []).filter(function (s) {
       if (s.nucleus !== nucleus) return false;
       if (lineage && s.lineage !== lineage) return false;
       if (stateSlug && s.state_slug !== stateSlug) return false;
+      if (!stateSlug && stateLabel && s.state_label !== stateLabel) return false;
       if (potential && s.potential !== potential) return false;
       return true;
     });
   }
 
-  function stateExbPanel(nucleus, stateSlug, potential, lineage) {
-    var items = stateExbList(nucleus, stateSlug, potential, lineage);
+  function stateExbTable(nucleus, stateSlug, stateLabel, potential, lineage) {
+    var items = stateExbList(nucleus, stateSlug, stateLabel, potential, lineage);
     if (!items.length) return "";
-    var hint = stateSlug
-      ? "For this state and interaction. Not a result median, a selection, or the headline. Eabs is the energy that was fitted."
-      : "For these states and interactions. Not a result median, a selection, or a headline. Eabs is the energy that was fitted.";
-    var o = '<div class="panel"><div class="panel-h"><h2>Extrapolation B</h2><span class="hint">' + hint + "</span></div><div class=\"panel-b\"><ul class=\"files\">";
-    items.forEach(function (s) {
-      o += "<li>" + (stateSlug ? "" : esc(s.state_label) + " · ") + esc(s.potential) + " · " + esc(s.run_stamp) + " · E∞ " + esc(num(s.quoted_E_inf));
-      if (s.quoted_hOmega != null) o += " at ħΩ " + esc(num(s.quoted_hOmega));
-      o += " · fitted " + esc(s.energy_column || "Eabs");
-      if (s.plot) o += ' <a href="' + href(s.plot) + '">plot</a>';
-      if (s.data) o += ' <a href="' + href(s.data) + '">parquet</a>';
-      if (s.csv) o += ' <a href="' + href(s.csv) + '">curve CSV</a>';
-      o += "</li>";
+    var o = '<div class="panel exb-panel"><div class="panel-h"><h2>Extrapolation B</h2><span class="hint">State supplement. E∞ is not an ensemble median, a selection, or an ANN result.</span></div><div class="tablewrap"><table class="pivot exb"><thead><tr><th>Date</th><th>Nucleus</th><th>State</th><th>Observable</th><th>Potential</th><th>Value</th><th>' + nmaxTex() + "</th><th>" + hwTex() + '</th><th>Status</th><th></th></tr></thead><tbody>';
+    items.forEach(function (s, i) {
+      o += '<tr class="exb-row' + (i === 0 ? " exb-first" : "") + '">';
+      o += '<td class="num">' + esc(s.run_date_label || "") + "</td>";
+      o += "<td>" + nucHtml(s.nucleus) + "</td>";
+      o += "<td>" + tex(s.state_latex, s.state_label) + "</td>";
+      o += '<td>Eabs <span class="u">(MeV)</span></td>';
+      o += "<td>" + esc(s.potential || "unspecified") + "</td>";
+      o += '<td class="num">' + esc(s.value_label || "") + "</td>";
+      o += '<td class="num">' + esc(s.nmax_range || "") + "</td>";
+      o += '<td class="num">' + esc(s.homega_range || "") + "</td>";
+      o += "<td>Extrapolation B</td>";
+      o += '<td><button type="button" class="exb-open" data-open-exb="' + esc(exbKey(s)) + '" aria-label="Open">&gt;</button></td>';
+      o += "</tr>";
     });
-    return o + "</ul></div></div>";
+    return o + "</tbody></table></div></div>";
   }
 
   function renderFamily() {
@@ -985,7 +1006,7 @@
     });
     o += "</tbody></table></div></div>";
 
-    o += stateExbPanel(f.nucleus, f.head.state_slug, f.head.potential, f.head.lineage);
+    o += stateExbTable(f.nucleus, f.head.state_slug, f.head.state_label, f.head.potential, f.head.lineage);
 
     var figs = CAT.figures.filter(function (fig) { return f.rows.some(function (r) { return fig.results.indexOf(r.id) >= 0; }); });
     if (figs.length) o += '<div class="panel"><div class="panel-h"><h2>Comparison figures</h2></div><div class="panel-b thumbs wide">' + figs.map(figureCard).join("") + "</div></div>";
@@ -1165,8 +1186,41 @@
 
   // ---- side panel ------------------------------------------------------
 
+  function renderExbInspector() {
+    var panel = $("insp"), layout = $("layout");
+    var s = state.exb && EXB[state.exb];
+    if (!s) {
+      panel.hidden = true; layout.classList.remove("has-insp");
+      if (state.exb) { panel.hidden = false; layout.classList.add("has-insp"); panel.innerHTML = '<button type="button" class="close" data-close="1" aria-label="Close">×</button><div class="eyebrow">Extrapolation B</div><h2>Not in the catalog</h2><p class="hint">This Extrapolation B record is not among the stored state supplements.</p><div class="id">' + esc(state.exb) + "</div>"; }
+      return true;
+    }
+    panel.hidden = false; layout.classList.add("has-insp");
+    var o = '<button type="button" class="close" data-close="1" aria-label="Close">×</button><div class="eyebrow">' + libName(s.lineage) + " · Extrapolation B</div>";
+    o += "<h2>" + nucHtml(s.nucleus) + " " + tex(s.state_latex, s.state_label) + " Extrapolation B</h2>";
+    o += '<div class="bigval" style="font-size:28px;margin:14px 0 8px">E∞ = ' + esc(s.value_label || "n/a") + "<small>MeV</small></div>";
+    o += '<p class="rule">Extrapolation B</p>';
+    o += '<div class="sec"><dl class="kv"><dt>Run</dt><dd class="num">' + esc(s.run_date_label || "") + "</dd><dt>Potential</dt><dd>" + esc(s.potential || "") + "</dd><dt>Observable</dt><dd>Eabs (MeV)</dd>";
+    if (s.quoted_hOmega != null) o += "<dt>" + hwTex() + " selected</dt><dd class=\"num\">" + esc(num(s.quoted_hOmega)) + "</dd>";
+    o += "<dt>" + nmaxTex() + '</dt><dd class="num">' + esc(s.nmax_range || "") + "</dd>";
+    o += "<dt>" + hwTex() + '</dt><dd class="num">' + esc(s.homega_range || "") + "</dd>";
+    if (s.selection_rule) o += "<dt>Selection rule</dt><dd>" + esc(s.selection_rule) + "</dd>";
+    if (s.signed_delta != null) o += '<dt>Signed Δ</dt><dd class="num">' + esc(num(s.signed_delta)) + "</dd>";
+    if (s.fit_valid != null) o += "<dt>Fit valid</dt><dd>" + esc(String(s.fit_valid)) + "</dd>";
+    o += "</dl></div>";
+    if (s.plot) o += '<div class="sec"><div class="eyebrow">Plot</div><div class="thumbs"><button type="button" class="thumb" data-exb-plot="1"><img src="' + href(s.plot) + '" alt="Extrapolation B" loading="lazy"><span>Extrapolation B</span></button></div></div>';
+    o += '<div class="sec"><div class="eyebrow">Files</div><ul class="files">';
+    if (s.plot) o += '<li><a href="' + href(s.plot) + '">Plot</a></li>';
+    if (s.data) o += '<li><a href="' + href(s.data) + '">Parquet</a></li>';
+    if (s.csv) o += '<li><a href="' + href(s.csv) + '">Curve CSV</a></li>';
+    o += "</ul></div>";
+    panel.innerHTML = o;
+    typeset(panel);
+    return true;
+  }
+
   function renderInspector() {
     var panel = $("insp"), layout = $("layout");
+    if (state.exb) { renderExbInspector(); return; }
     var r = state.sel && BY_ID[state.sel];
     if (!r) {
       panel.hidden = true; layout.classList.remove("has-insp");
@@ -1284,7 +1338,7 @@
   function decode(text) { try { return decodeURIComponent(text || ""); } catch (err) { return ""; } }
   function parseHash() {
     var parts = location.hash.replace(/^#/, "").split("/");
-    state.nuc = null; state.fam = null; state.sel = null; state.paper = null; state.view = null;
+    state.nuc = null; state.fam = null; state.sel = null; state.exb = null; state.paper = null; state.view = null;
     if (parts[0] === "papers") {
       state.lib = "papers";
       if (parts[1] === "p" && parts[2]) state.paper = decode(parts[2]);
@@ -1298,6 +1352,16 @@
     if (kind === "n" && key) state.nuc = key;
     else if (kind === "f" && key) { var f = family(lib, key); state.fam = key; state.nuc = f ? f.nucleus : null; }
     else if (kind === "r" && BY_ID[key]) { var r = BY_ID[key]; state.lib = r.lineage; state.sel = key; state.fam = r.family; state.nuc = r.nucleus; }
+    else if (kind === "x" && key) {
+      var rec = EXB[key];
+      if (rec) {
+        state.lib = rec.lineage; state.exb = key; state.nuc = rec.nucleus;
+        var match = families(state.lib).filter(function (fam) {
+          return fam.nucleus === rec.nucleus && (fam.head.state_slug ? fam.head.state_slug === rec.state_slug : fam.head.state_label === rec.state_label) && fam.head.potential === rec.potential && fam.head.observable === "Eabs";
+        })[0];
+        if (match) state.fam = match.key;
+      }
+    }
   }
 
   function render() {
@@ -1314,7 +1378,12 @@
     renderInspector();
   }
   function redrawFamily() { renderFamily(); typeset($("main")); }
-  function closeRoute() { return state.lib === "papers" ? (state.paper ? paperRoute(state.paper) : "#papers") : route(state.lib, "f", state.fam); }
+  function closeRoute() {
+    if (state.lib === "papers") return state.paper ? paperRoute(state.paper) : "#papers";
+    if (state.fam) return route(state.lib, "f", state.fam);
+    if (state.nuc) return route(state.lib, "n", state.nuc);
+    return route(state.lib);
+  }
 
   var lastView = null;
   window.addEventListener("hashchange", function () {
@@ -1370,7 +1439,18 @@
     if (t.closest("#libs")) { location.hash = t.getAttribute("data-lib") === "papers" ? "#papers" : route(t.getAttribute("data-lib")); return; }
     if (t.id === "theme") { toggleTheme(); return; }
     if (t.classList.contains("pt") || t.hasAttribute("data-open")) { location.hash = resultRoute(t.getAttribute("data-id") || t.getAttribute("data-open")); return; }
+    if (t.hasAttribute("data-open-exb")) { location.hash = exbRoute(t.getAttribute("data-open-exb")); return; }
     if (t.hasAttribute("data-close")) { location.hash = closeRoute(); return; }
+    if (t.hasAttribute("data-exb-plot")) {
+      var rec = EXB[state.exb];
+      if (rec && rec.plot) {
+        var links = [["Open file", href(rec.plot)]];
+        if (rec.data) links.push(["Parquet", href(rec.data)]);
+        if (rec.csv) links.push(["Curve CSV", href(rec.csv)]);
+        openViewer([{ src: href(rec.plot), caption: "Extrapolation B", links: links, key: rec.plot }], 0);
+      }
+      return;
+    }
     if (t.hasAttribute("data-plot")) {
       var r0 = BY_ID[state.sel], plot = r0.plots[Number(t.getAttribute("data-plot"))], list = resultImages(r0);
       openViewer(list, list.map(function (x) { return x.key; }).indexOf(plot)); return;
@@ -1433,7 +1513,7 @@
     }
     if (event.key === "Escape") {
       if ($("overlay").innerHTML) { $("overlay").innerHTML = ""; return; }
-      if (state.sel) location.hash = closeRoute();
+      if (state.sel || state.exb) location.hash = closeRoute();
     }
   });
 
