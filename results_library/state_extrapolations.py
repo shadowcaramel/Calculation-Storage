@@ -189,7 +189,12 @@ def _prefer_parity_dumps(
         for item in files
         if any(needle in str(item.get("name") or "").lower() for needle in needles)
     ]
-    return matched or files
+    updated = [
+        item
+        for item in matched
+        if "upd" in str(item.get("name") or "").lower()
+    ]
+    return updated or matched or files
 
 
 def _parity_of(record: Mapping[str, Any]) -> str:

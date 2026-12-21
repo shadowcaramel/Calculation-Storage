@@ -2214,6 +2214,7 @@ class TestExtrapolationB:
         assert "17C_Dj16_poz_upd.xlsx" in detail
         assert "original calculation file" in detail
         assert detail.count("original calculation file") == 1
+        assert "17C_Daej16_NCSM_poz.xlsx" not in detail
         assert 'aria-label="Training-code path"' not in detail
 
         build_explorer(library, frame)
