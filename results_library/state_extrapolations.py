@@ -177,6 +177,21 @@ def _split_joined(value: Any) -> List[str]:
     return [part.strip() for part in text.split(LIST_SEPARATOR) if part.strip()]
 
 
+def _prefer_parity_dumps(
+    files: List[Dict[str, str]], parity: str
+) -> List[Dict[str, str]]:
+    """Keep the parity dump Roman named when several ANN sources share a state."""
+    if not files or not parity:
+        return files
+    needles = ("poz", "pos", "_p_") if parity == "+" else ("neg", "_m_")
+    matched = [
+        item
+        for item in files
+        if any(needle in str(item.get("name") or "").lower() for needle in needles)
+    ]
+    return matched or files
+
+
 def _parity_of(record: Mapping[str, Any]) -> str:
     slug = str(record.get("state_slug") or "")
     if "m-" in slug or slug.endswith("m"):
@@ -339,7 +354,7 @@ def attach_source_files(
             matches = on_disk.get(name) or []
             if matches:
                 resolved.append({"name": name, "path": matches[0], "sha256": ""})
-        item["source_files"] = resolved
+        item["source_files"] = _prefer_parity_dumps(resolved, _parity_of(item))
         workbook = str(item.get("source_workbook") or "")
         prepared = on_disk.get(workbook) or []
         item["prepared_file"] = (
