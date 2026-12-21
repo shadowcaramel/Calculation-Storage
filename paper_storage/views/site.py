@@ -58,6 +58,9 @@ def render_site(
     )
     generated_at = datetime.now().strftime("%Y-%m-%d %H:%M")
     calculations_href = "../index.html" if (library_root / "index.html").is_file() else None
+    # Same library root as Calculations. The ExB catalogue is written by the
+    # results build, which runs after papers when using ``--with-papers``.
+    extrapolation_b_href = "../extrapolation-b.html" if calculations_href else None
     cards = [_card(library_root, paper, citations, grids) for paper in papers]
     cards.sort(key=lambda card: card.get("year_sort") or "", reverse=True)
 
@@ -67,6 +70,7 @@ def render_site(
             papers=cards,
             generated_at=generated_at,
             calculations_href=calculations_href,
+            extrapolation_b_href=extrapolation_b_href,
             catalogue_page=True,
             root="",
         ),
@@ -80,6 +84,7 @@ def render_site(
                 paper=_paper_view(library_root, paper, citations, grids),
                 generated_at=generated_at,
                 calculations_href=calculations_href,
+                extrapolation_b_href=extrapolation_b_href,
                 root="",
             ),
             encoding="utf-8",

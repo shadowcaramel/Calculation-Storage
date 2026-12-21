@@ -135,7 +135,6 @@
   <div class="table-head">
     <h2>Extrapolation B</h2>
   </div>
-  <p class="hint">One E∞ value per state. This is not an ensemble median, a selection, or an ANN result.</p>
   <table class="results">
     <thead>
       <tr>
@@ -157,16 +156,18 @@
         <td>{{ item.run_date_label or "" }}</td>
         <td>{{ item.nucleus_label or item.nucleus }}</td>
         <td>{{ tex(item.state_display_latex or item.state_latex, item.state_display or item.state_label or item.state_slug) }}</td>
-        <td>Eabs <span class="unit">(MeV)</span></td>
+        <td>{{ tex(eabs_obs_latex, item.energy_column or "Eabs") }} <span class="unit">(MeV)</span></td>
         <td>{{ item.potential or "unspecified" }}</td>
         <td class="num">{{ item.value_label }}</td>
         <td class="num">{{ item.nmax_range or "" }}</td>
-        <td class="num">{% if item.quoted_hOmega is not none %}{{ item.quoted_hOmega }}{% endif %}{% if item.quoted_hOmega is not none and item.homega_range %} · {% endif %}{{ item.homega_range or "" }}</td>
+        <td class="num">{% if item.quoted_hOmega is not none %}{{ item.quoted_hOmega }}{% endif %}</td>
         <td><span class="status status-exb">Extrapolation B</span></td>
         <td><a class="row-open" href="{{ item.page_href or (root + 'results/' + item.page) }}" aria-label="Open">{{ icon("chevron-right") }}</a></td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
+  {% if not items %}<p class="empty">No Extrapolation B records yet.</p>{% endif %}
 </section>
 {% endmacro %}
+

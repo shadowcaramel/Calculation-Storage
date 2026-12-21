@@ -354,7 +354,10 @@ def explorer_data(
         rows.append(row)
     rows.sort(key=lambda r: (nucleus_sort_key(r.get("nucleus") or ""), str(r.get("family")), str(r.get("id"))))
 
-    state_exb = load_state_extrapolations(library_root)
+    state_exb = [
+        _export_state_extrapolation(record)
+        for record in load_state_extrapolations(library_root)
+    ]
     nuclei = {}
     for row in rows:
         name = str(row.get("nucleus") or "")
@@ -398,6 +401,14 @@ def explorer_data(
         "rows": rows,
         "state_extrapolations": state_exb,
     }
+
+
+def _export_state_extrapolation(record: Mapping[str, Any]) -> Dict[str, Any]:
+    """Strip paper ``$`` delimiters so Explorer's KaTeX path matches result rows."""
+    out = {key: _clean(value) for key, value in record.items()}
+    out["state_latex"] = _strip_dollars(record.get("state_latex"))
+    out["state_display_latex"] = _strip_dollars(record.get("state_display_latex"))
+    return out
 
 
 def _copy_tree(source: Path, target: Path) -> None:

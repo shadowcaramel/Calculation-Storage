@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "macros.html" import exb_table %}
+{% block title %}Extrapolation B{% if lineage == 'legacy' %} (legacy){% endif %}{% endblock %}
+
+{% block content %}
+<div class="mode-stack">
+  <nav class="mode-switch storage-toggle" aria-label="Library">
+    <a href="{{ catalog_href }}">Calculations</a>
+    {% if papers_href %}<a href="{{ papers_href }}">Papers</a>{% endif %}
+    <span class="is-active" aria-current="page">Extrapolation B</span>
+  </nav>
+  <nav class="mode-switch" aria-label="Training-code path">
+    {% if lineage == "modern" %}
+    <span class="is-active" aria-current="page">Modern</span>
+    {% else %}
+    <a href="{{ lineage_modern_href }}">Modern</a>
+    {% endif %}
+    {% if lineage == "legacy" %}
+    <span class="is-active" aria-current="page">Legacy</span>
+    {% else %}
+    <a href="{{ lineage_legacy_href }}">Legacy</a>
+    {% endif %}
+  </nav>
+</div>
+
+{{ exb_table(items, root) }}
+{% endblock %}

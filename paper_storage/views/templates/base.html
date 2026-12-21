@@ -45,7 +45,9 @@
       <span class="lineage-option">Calculations</span>
       {% endif %}
       <span class="lineage-option is-active" aria-current="page">Papers</span>
+      {% if extrapolation_b_href %}<a class="lineage-option" href="{{ extrapolation_b_href }}">Extrapolation B</a>{% endif %}
     </nav>
+
     {% endif %}
     <div class="header-actions">
       <button type="button" class="theme-toggle" id="theme-toggle"

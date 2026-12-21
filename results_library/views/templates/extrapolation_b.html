@@ -3,15 +3,15 @@
 {% block title %}{{ item.nucleus_label or item.nucleus }} Extrapolation B{% endblock %}
 
 {% block crumbs %}
-  <span class="sep">/</span><a href="{{ nucleus_href }}">{{ item.nucleus_label or item.nucleus }}</a>
-  <span class="sep">/</span><span>Extrapolation B</span>
+  <span class="sep">/</span><a href="{{ catalogue_href }}">Extrapolation B</a>
+  <span class="sep">/</span><span>{{ item.nucleus_label or item.nucleus }}</span>
 {% endblock %}
 
 {% block content %}
 <h1>{{ item.nucleus_label or item.nucleus }} {{ tex(item.state_display_latex or item.state_latex, item.state_display or item.state_label) }} Extrapolation B</h1>
 
 <p class="value-headline">
-  E∞ =
+  {{ tex(e_inf_latex, e_inf_label) }} =
   <strong>{{ item.value_label or "n/a" }}</strong>
   <span class="unit">MeV</span>
   <span class="status status-exb">Extrapolation B</span>
@@ -32,7 +32,7 @@
   <h2>Value</h2>
   <table class="detail">
     <tbody>
-      <tr><th>E∞</th><td>{{ item.value_label }}</td></tr>
+      <tr><th>{{ tex(e_inf_latex, e_inf_label) }}</th><td>{{ item.value_label }}</td></tr>
       <tr><th>{{ tex(hw_latex, hw_label) }} selected</th><td>{{ item.quoted_hOmega }}</td></tr>
       <tr><th>{{ tex(nmax_latex, nmax_label) }}</th><td>{{ item.nmax_range }}</td></tr>
       <tr><th>{{ tex(hw_latex, hw_label) }}</th><td>{{ item.homega_range }}</td></tr>

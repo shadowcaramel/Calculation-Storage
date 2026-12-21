@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import figure_cards, selection_tab_bar, table_block, exb_table %}
+{% from "macros.html" import figure_cards, selection_tab_bar, table_block %}
 {% block title %}{{ nucleus }}{% if lineage == 'legacy' %} (legacy){% endif %} results{% endblock %}
 
 {% block crumbs %}
@@ -9,14 +9,6 @@
 {% block content %}
 <h1>{{ nucleus_label }}</h1>
 
-{% if extrapolations %}
-<nav class="tabs" data-nucleus-tabs aria-label="Nucleus view">
-  <button type="button" class="tab is-active" data-nucleus-tab="results">Results</button>
-  <button type="button" class="tab" data-nucleus-tab="exb">Extrapolation B</button>
-</nav>
-{% endif %}
-
-<div data-nucleus-pane="results"{% if extrapolations and not groups %} hidden{% endif %}>
 <section class="controls">
   <input type="search" id="filter-text" placeholder="Filter states, observables, notes..." autocomplete="off" enterkeyhint="search">
   <label title="Exploratory runs are kept but hidden once anything has been promoted">
@@ -52,11 +44,4 @@
 {% endif %}
 {% endfor %}
 {% if not groups %}<p class="empty">No calculation results.</p>{% endif %}
-</div>
-
-{% if extrapolations %}
-<div data-nucleus-pane="exb" id="extrapolation-b"{% if groups %} hidden{% endif %}>
-{{ exb_table(extrapolations, root) }}
-</div>
-{% endif %}
 {% endblock %}

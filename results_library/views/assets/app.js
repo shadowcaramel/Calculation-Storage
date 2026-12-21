@@ -340,26 +340,5 @@
     });
   });
 
-  var nucleusTabs = document.querySelector("[data-nucleus-tabs]");
-  if (nucleusTabs) {
-    function showNucleusTab(name) {
-      nucleusTabs.querySelectorAll("[data-nucleus-tab]").forEach(function (button) {
-        button.classList.toggle("is-active", button.getAttribute("data-nucleus-tab") === name);
-      });
-      document.querySelectorAll("[data-nucleus-pane]").forEach(function (pane) {
-        pane.hidden = pane.getAttribute("data-nucleus-pane") !== name;
-      });
-    }
-    nucleusTabs.querySelectorAll("[data-nucleus-tab]").forEach(function (button) {
-      button.addEventListener("click", function () {
-        var name = button.getAttribute("data-nucleus-tab");
-        showNucleusTab(name);
-        if (name === "exb") history.replaceState(null, "", "#extrapolation-b");
-        else if (location.hash === "#extrapolation-b") history.replaceState(null, "", location.pathname + location.search);
-      });
-    });
-    if (location.hash === "#extrapolation-b") showNucleusTab("exb");
-  }
-
   applyFilters();
 })();

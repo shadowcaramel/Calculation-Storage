@@ -1755,7 +1755,9 @@ class TestChangesAndPapers:
         index = (site / "index.html").read_text(encoding="utf-8")
         assert "Legacy 2H extrapolations are added." in index
         assert 'id="changes-toggle"' in index
-        assert "storage-toggle" not in index
+        assert "storage-toggle" in index
+        assert "Extrapolation B" in index
+        assert ">Papers<" not in index
         assert "mazur2024machine" not in index
         assert "6He" in index
 
@@ -1783,7 +1785,8 @@ class TestChangesAndPapers:
         (library / "paper-site" / "index.html").write_text("<p>leftover</p>", encoding="utf-8")
         plain = build_site(library, frame)
         plain_html = (plain / "index.html").read_text(encoding="utf-8")
-        assert "storage-toggle" not in plain_html
+        assert "Extrapolation B" in plain_html
+        assert ">Papers<" not in plain_html
         assert "mazur2024machine" not in plain_html
 
         linked = build_site(
@@ -1802,6 +1805,7 @@ class TestChangesAndPapers:
         )
         html = (linked / "index.html").read_text(encoding="utf-8")
         assert "storage-toggle" in html
+        assert ">Papers<" in html
         assert "paper-site/mazur2024machine.html" in html
         result_page = linked / "results" / (frame.iloc[0]["id"].replace("/", "__") + ".html")
         result_html = result_page.read_text(encoding="utf-8")
@@ -2148,29 +2152,37 @@ class TestExtrapolationB:
         build_site(library, frame)
         eabs_page = (library / "site" / "results" / (eabs.id.replace("/", "__") + ".html")).read_text(encoding="utf-8")
         assert "Median (central value)" in eabs_page
-        assert "Extrapolation B" not in eabs_page
+        assert 'class="exb-row' not in eabs_page
+        assert "One E∞ value per state" not in eabs_page
         assert "1.500" in eabs_page or "1.5" in eabs_page
         nucleus = (library / "site" / "nucleus" / "17C.html").read_text(encoding="utf-8")
         assert "5/2" in nucleus
-        assert 'data-nucleus-tab="exb"' in nucleus
-        assert "Extrapolation B" in nucleus
-        assert 'class="exb-row' in nucleus
-        assert "16 Dec 2026" in nucleus
-        assert "-112.349" in nucleus
-        assert "[2, 6]" in nucleus
-        assert "(3/2" in nucleus and "(1)" in nucleus
-        assert "Curve CSV" not in nucleus
-        results_pane = nucleus.split('data-nucleus-pane="exb"', 1)[0]
-        assert 'class="exb-row' not in results_pane
+        assert 'data-nucleus-tab="exb"' not in nucleus
+        assert 'class="exb-row' not in nucleus
+        assert "Extrapolation B" in nucleus  # top-level nav link
+        index = (library / "site" / "index.html").read_text(encoding="utf-8")
+        assert "Extrapolation B" in index
+        assert 'href="extrapolation-b.html"' in index
+        catalogue = (library / "site" / "extrapolation-b.html").read_text(encoding="utf-8")
+        assert 'class="exb-row' in catalogue
+        assert "16 Dec 2026" in catalogue
+        assert "-112.349" in catalogue
+        assert "[2, 6]" in catalogue
+        assert "(3/2" in catalogue and "(1)" in catalogue
+        assert "Curve CSV" not in catalogue
+        assert 'data-tex="E_{\\mathrm{abs}}"' in catalogue
+        assert 'class="unit">(MeV)</span>' in catalogue
+        assert " · [" not in catalogue  # selected ħΩ only in the table
         detail_name = "17C__3_2p-T5_2-n1__modern__2026-12-16_09-00-00.html"
-        assert f"results/{detail_name}" in nucleus
+        assert f"results/{detail_name}" in catalogue
         detail = (library / "site" / "results" / detail_name).read_text(encoding="utf-8")
-        assert "E∞" in detail
+        assert 'data-tex="E_{\\infty}"' in detail
         assert "Median (central value)" not in detail
         assert "<li><a " in detail and "Plot</a></li>" in detail
         assert "Parquet</a></li>" in detail
         assert "Curve CSV</a></li>" in detail
         assert "extrapolation_b_Eabs.jpg" in detail
+        assert "extrapolation-b.html" in detail
 
         build_explorer(library, frame)
         text = (library / "explorer" / "catalog.js").read_text(encoding="utf-8")
@@ -2185,18 +2197,27 @@ class TestExtrapolationB:
         assert first["run_date_label"] == "16 Dec 2026"
         assert first["value_label"] == "-112.349"
         assert first["nmax_range"] == "[2, 6]"
+        assert not str(first.get("state_display_latex") or "").startswith("$")
+        assert not str(first.get("state_latex") or "").startswith("$")
         assert {row["state_slug"] for row in payload["rows"]} == {"3_2p-T5_2-n1"}
         explorer_js = (library / "explorer" / "explorer.js").read_text(encoding="utf-8")
         assert "For this state and interaction" not in explorer_js
         assert "stateExbPanel" not in explorer_js
+        assert "stateExbRef" not in explorer_js
         assert "data-open-exb" in explorer_js
-        assert 'data-nview="exb"' in explorer_js
+        assert 'data-nview="exb"' not in explorer_js
+        assert 'data-lib="exb"' in (library / "explorer.html").read_text(encoding="utf-8")
+        assert "exbCatalogueRoute" in explorer_js
+        assert "eInfTex" in explorer_js and "eAbsObs" in explorer_js
+        assert "E_{\\\\infty}" in explorer_js
+        assert "E_{\\\\mathrm{abs}}" in explorer_js
         assert ">Plot</a></li>" in explorer_js
         assert ">Parquet</a></li>" in explorer_js
         assert ">Curve CSV</a></li>" in explorer_js
-        assert '">plot</a>' not in explorer_js
-        assert '">parquet</a>' not in explorer_js
-        assert " · <a href=" in explorer_js
+        assert "&gt;</button>" not in explorer_js
+        assert "One E∞ value per state" not in explorer_js
+        assert "State supplement. E∞ is not" not in explorer_js
+        assert "One E∞ value per state" not in catalogue
 
         book = load_workbook(build_workbook(library, frame, include_probing=True))
         headers = [book["17C"].cell(1, column).value for column in range(1, book["17C"].max_column + 1)]

@@ -292,6 +292,20 @@ def _catalogue_path(lineage: Optional[str], *, at_root: bool) -> str:
     return name if at_root else f"{SITE_DIRNAME}/{name}"
 
 
+def _exb_catalogue_filename(lineage: Optional[str]) -> str:
+    return (
+        "extrapolation-b-legacy.html"
+        if lineage == "legacy"
+        else "extrapolation-b.html"
+    )
+
+
+def _exb_catalogue_path(lineage: Optional[str], *, at_root: bool) -> str:
+    name = _exb_catalogue_filename(lineage)
+    return name if at_root else f"{SITE_DIRNAME}/{name}"
+
+
+
 def _nucleus_filename(nucleus: str, lineage: str) -> str:
     slug = _nucleus_slug(nucleus)
     return f"{slug}.html" if lineage == "modern" else f"{slug}-legacy.html"
@@ -766,9 +780,13 @@ class SiteBuilder:
         env.globals["nmax_latex"] = axis_latex("Nmax", wrap=False)
         env.globals["hw_label"] = axis_unicode("hOmega")
         env.globals["hw_latex"] = axis_latex("hOmega", wrap=False)
+        env.globals["e_inf_latex"] = r"E_{\infty}"
+        env.globals["e_inf_label"] = "E\u221e"
+        env.globals["eabs_obs_latex"] = r"E_{\mathrm{abs}}"
         env.filters["num"] = _format_number
         env.filters["strip_dollars"] = _strip_dollars
         return env
+
 
     # -- build ---------------------------------------------------------
 
@@ -803,6 +821,7 @@ class SiteBuilder:
 
         self._write_exports(rows)
         self._render_index(environment, rows, figures, rows_by_id, lineage_counts)
+        self._render_extrapolation_catalogue(environment, lineage_counts)
         self._render_nucleus_pages(
             environment, rows, figures, rows_by_id, lineage_counts, nuclei_by_lineage
         )
@@ -901,8 +920,16 @@ class SiteBuilder:
             "papers_href": (
                 _href(page_path, _paper_index_target()) if self.include_papers else None
             ),
+            "extrapolation_b_href": _href(
+                page_path,
+                _exb_catalogue_path(
+                    lineage if lineage in ("modern", "legacy") else "modern",
+                    at_root=_page_is_library_root(page_path),
+                ),
+            ),
             "changes": self._change_views(page_path),
         }
+
 
     def _change_views(self, page_path: str) -> List[Dict[str, Any]]:
         """Header entries. A paper link is included only on a papers build."""
@@ -981,15 +1008,8 @@ class SiteBuilder:
             labels.setdefault(nucleus, str(row.get("nucleus_label") or nucleus))
 
         suffix = "" if lineage == "modern" else "-legacy"
-        for record in self._state_exb:
-            if record.get("lineage") != lineage:
-                continue
-            nucleus = str(record.get("nucleus") or "")
-            if not nucleus or nucleus in counts:
-                continue
-            counts[nucleus] = 0
-            labels[nucleus] = str(record.get("nucleus_label") or nucleus)
         nuclei = [
+
             {
                 "slug": _nucleus_slug(n),
                 "label": labels[n],
@@ -1092,9 +1112,6 @@ class SiteBuilder:
             by_nucleus: Dict[str, List[Dict[str, Any]]] = {}
             for row in lineage_rows:
                 by_nucleus.setdefault(str(row.get("nucleus") or ""), []).append(row)
-            for record in self._state_exb:
-                if record.get("lineage") == lineage:
-                    by_nucleus.setdefault(str(record.get("nucleus") or ""), [])
 
             suffix = "" if lineage == "modern" else "-legacy"
             other = _other_lineage(lineage)
@@ -1127,19 +1144,6 @@ class SiteBuilder:
                         }
                     )
 
-                nucleus_exb = [
-                    record
-                    for record in self._state_exb
-                    if record.get("nucleus") == nucleus and record.get("lineage") == lineage
-                ]
-                nucleus_exb.sort(
-                    key=lambda record: (
-                        str(record.get("state_slug") or ""),
-                        str(record.get("potential") or ""),
-                        str(record.get("run_stamp") or ""),
-                    )
-                )
-
                 if nucleus in (nuclei_by_lineage.get(other) or set()):
                     other_target = _nucleus_path(nucleus, other)
                 else:
@@ -1155,20 +1159,8 @@ class SiteBuilder:
                     self.site_root / "nucleus" / filename,
                     template,
                     nucleus=nucleus,
-                    nucleus_label=(
-                        nucleus_rows[0].get("nucleus_label")
-                        if nucleus_rows
-                        else next(
-                            (
-                                record.get("nucleus_label")
-                                for record in self._state_exb
-                                if record.get("nucleus") == nucleus
-                            ),
-                            nucleus,
-                        )
-                    ),
+                    nucleus_label=nucleus_rows[0].get("nucleus_label") or nucleus,
                     groups=groups,
-                    extrapolations=_linked_extrapolations(nucleus_exb, page_path),
                     statuses=STATUSES,
                     hide_probing=_hide_probing_default(nucleus_rows),
                     selection_tabs=tabs,
@@ -1310,6 +1302,71 @@ class SiteBuilder:
                 ),
             )
 
+    def _render_extrapolation_catalogue(
+        self,
+        environment,
+        lineage_counts: Mapping[str, int],
+    ) -> None:
+        """Top-level Extrapolation B pages, one per lineage, at site/ and library root."""
+        template = environment.get_template("extrapolation_b_index.html")
+        for lineage in LINEAGES:
+            items = [
+                record
+                for record in self._state_exb
+                if record.get("lineage") == lineage
+            ]
+            items.sort(
+                key=lambda record: (
+                    str(record.get("run_datetime") or ""),
+                    str(record.get("nucleus") or ""),
+                    str(record.get("state_slug") or ""),
+                    str(record.get("potential") or ""),
+                ),
+                reverse=True,
+            )
+            filename = _exb_catalogue_filename(lineage)
+            for root, page_path in (
+                ("", f"{SITE_DIRNAME}/{filename}"),
+                (f"{SITE_DIRNAME}/", filename),
+            ):
+                at_root = _page_is_library_root(page_path)
+                context = self._page_chrome(
+                    root=root,
+                    page_path=page_path,
+                    lineage=lineage,
+                    lineage_counts=lineage_counts,
+                    record_count=len(items),
+                    lineage_modern_href=(
+                        None
+                        if lineage == "modern"
+                        else _href(
+                            page_path, _exb_catalogue_path("modern", at_root=at_root)
+                        )
+                    ),
+                    lineage_legacy_href=(
+                        None
+                        if lineage == "legacy"
+                        else _href(
+                            page_path, _exb_catalogue_path("legacy", at_root=at_root)
+                        )
+                    ),
+                    catalog_href=_href(
+                        page_path, _catalogue_path(lineage, at_root=at_root)
+                    ),
+                )
+                context.update(
+                    {
+                        "items": _linked_extrapolations(items, page_path),
+                        "catalogue_page": True,
+                    }
+                )
+                target = (
+                    self.site_root / filename
+                    if root == ""
+                    else self.library_root / filename
+                )
+                self._render(target, template, **context)
+
     def _render_extrapolation_pages(
         self,
         environment,
@@ -1324,13 +1381,13 @@ class SiteBuilder:
             page_path = f"{SITE_DIRNAME}/results/{page}"
             item = _linked_extrapolations([record], page_path)[0]
             lineage = str(record.get("lineage") or "modern")
-            nucleus = str(record.get("nucleus") or "")
             self._render(
                 self.site_root / "results" / page,
                 template,
                 item=item,
-                nucleus_href=_href(page_path, _nucleus_path(nucleus, lineage))
-                + "#extrapolation-b",
+                catalogue_href=_href(
+                    page_path, _exb_catalogue_path(lineage, at_root=False)
+                ),
                 **self._page_chrome(
                     root="../",
                     page_path=page_path,
@@ -1340,12 +1397,16 @@ class SiteBuilder:
                     lineage_modern_href=(
                         None
                         if lineage == "modern"
-                        else _href(page_path, _catalogue_path("modern", at_root=False))
+                        else _href(
+                            page_path, _exb_catalogue_path("modern", at_root=False)
+                        )
                     ),
                     lineage_legacy_href=(
                         None
                         if lineage == "legacy"
-                        else _href(page_path, _catalogue_path("legacy", at_root=False))
+                        else _href(
+                            page_path, _exb_catalogue_path("legacy", at_root=False)
+                        )
                     ),
                 ),
             )

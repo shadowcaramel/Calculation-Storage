@@ -46,10 +46,11 @@
       {%- block crumbs %}{% endblock %}
     </nav>
     {% if not catalogue_page %}
-    {% if papers_href %}
+    {% if papers_href or extrapolation_b_href %}
     <nav class="lineage-toggle storage-toggle" aria-label="Library">
       <span class="lineage-option is-active" aria-current="page">Calculations</span>
-      <a class="lineage-option" href="{{ papers_href }}">Papers</a>
+      {% if papers_href %}<a class="lineage-option" href="{{ papers_href }}">Papers</a>{% endif %}
+      {% if extrapolation_b_href %}<a class="lineage-option" href="{{ extrapolation_b_href }}">Extrapolation B</a>{% endif %}
     </nav>
     {% endif %}
     <nav class="lineage-toggle" aria-label="Training-code path">
@@ -65,6 +66,7 @@
       {% endif %}
     </nav>
     {% endif %}
+
     <div class="header-actions">
       {% if changes %}
       <div class="changes-wrap">
