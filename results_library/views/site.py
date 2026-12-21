@@ -23,6 +23,12 @@ import pandas as pd
 
 from results_library.annotations import STATUSES
 from results_library.catalog import LIST_SEPARATOR
+from results_library.state_extrapolations import (
+    attach_source_files,
+    load_state_extrapolations,
+    matching_state,
+    unique_state_extrapolations,
+)
 from results_library.changelog import ChangeEntry, load_changelog, newest_first
 from results_library.comparisons import (
     ComparisonFigure,
@@ -291,6 +297,16 @@ def _catalogue_path(lineage: Optional[str], *, at_root: bool) -> str:
     return name if at_root else f"{SITE_DIRNAME}/{name}"
 
 
+def _exb_catalogue_filename(lineage: Optional[str] = None) -> str:
+    return "extrapolation-b.html"
+
+
+def _exb_catalogue_path(lineage: Optional[str], *, at_root: bool) -> str:
+    name = _exb_catalogue_filename(lineage)
+    return name if at_root else f"{SITE_DIRNAME}/{name}"
+
+
+
 def _nucleus_filename(nucleus: str, lineage: str) -> str:
     slug = _nucleus_slug(nucleus)
     return f"{slug}.html" if lineage == "modern" else f"{slug}-legacy.html"
@@ -317,6 +333,48 @@ def _href(from_page: str, to_target: str) -> str:
     """
     start = posixpath.dirname(from_page.replace("\\", "/")) or "."
     return posixpath.relpath(to_target.replace("\\", "/"), start=start)
+
+
+def _linked_extrapolations(
+    records: Iterable[Mapping[str, Any]], page_path: str
+) -> List[Dict[str, Any]]:
+    """Add page-relative links to plot, parquet, and curve CSV."""
+    linked: List[Dict[str, Any]] = []
+    for record in records:
+        item = dict(record)
+        for key in ("plot", "data", "csv"):
+            target = record.get(key)
+            item[f"{key}_href"] = _href(page_path, str(target)) if target else None
+        page = record.get("page")
+        item["page_href"] = (
+            _href(page_path, f"{SITE_DIRNAME}/results/{page}") if page else None
+        )
+        files: List[Dict[str, str]] = []
+        for entry in record.get("source_files") or []:
+            path = entry.get("path") if isinstance(entry, Mapping) else None
+            if not path:
+                continue
+            files.append(
+                {
+                    "label": "original calculation file",
+                    "name": str(entry.get("name") or Path(str(path)).name),
+                    "href": _href(page_path, str(path)),
+                }
+            )
+        prepared = record.get("prepared_file")
+        if isinstance(prepared, Mapping) and prepared.get("path"):
+            files.append(
+                {
+                    "label": "prepared workbook",
+                    "name": str(
+                        prepared.get("name") or Path(str(prepared.get("path"))).name
+                    ),
+                    "href": _href(page_path, str(prepared.get("path"))),
+                }
+            )
+        item["library_files"] = files
+        linked.append(item)
+    return linked
 
 
 def _hide_probing_default(rows: Iterable[Mapping[str, Any]]) -> bool:
@@ -722,6 +780,16 @@ class SiteBuilder:
         }
         self._changes: List[ChangeEntry] = []
         self._rows_by_id: Dict[str, Dict[str, Any]] = {}
+        catalog_rows = (
+            catalog.to_dict("records") if catalog is not None and len(catalog) else []
+        )
+        loaded = attach_source_files(
+            load_state_extrapolations(self.library_root),
+            catalog_rows,
+            self.library_root,
+        )
+        self._state_exb = loaded
+        self._state_exb_unique = unique_state_extrapolations(loaded)
 
     # -- environment ---------------------------------------------------
 
@@ -746,9 +814,13 @@ class SiteBuilder:
         env.globals["nmax_latex"] = axis_latex("Nmax", wrap=False)
         env.globals["hw_label"] = axis_unicode("hOmega")
         env.globals["hw_latex"] = axis_latex("hOmega", wrap=False)
+        env.globals["e_inf_latex"] = r"E_{\infty}"
+        env.globals["e_inf_label"] = "E\u221e"
+        env.globals["eabs_obs_latex"] = r"E_{\mathrm{abs}}"
         env.filters["num"] = _format_number
         env.filters["strip_dollars"] = _strip_dollars
         return env
+
 
     # -- build ---------------------------------------------------------
 
@@ -783,10 +855,12 @@ class SiteBuilder:
 
         self._write_exports(rows)
         self._render_index(environment, rows, figures, rows_by_id, lineage_counts)
+        self._render_extrapolation_catalogue(environment, lineage_counts)
         self._render_nucleus_pages(
             environment, rows, figures, rows_by_id, lineage_counts, nuclei_by_lineage
         )
         self._render_result_pages(environment, rows, figures, rows_by_id, lineage_counts)
+        self._render_extrapolation_pages(environment, lineage_counts)
         if figures:
             self._render_comparisons(
                 environment, rows, figures, rows_by_id, lineage_counts
@@ -880,8 +954,17 @@ class SiteBuilder:
             "papers_href": (
                 _href(page_path, _paper_index_target()) if self.include_papers else None
             ),
+            "extrapolation_b_href": _href(
+                page_path,
+                _exb_catalogue_path(
+                    None,
+                    at_root=_page_is_library_root(page_path),
+                ),
+            ),
+            "library_section": "calculations",
             "changes": self._change_views(page_path),
         }
+
 
     def _change_views(self, page_path: str) -> List[Dict[str, Any]]:
         """Header entries. A paper link is included only on a papers build."""
@@ -961,6 +1044,7 @@ class SiteBuilder:
 
         suffix = "" if lineage == "modern" else "-legacy"
         nuclei = [
+
             {
                 "slug": _nucleus_slug(n),
                 "label": labels[n],
@@ -1058,7 +1142,8 @@ class SiteBuilder:
     ) -> None:
         template = environment.get_template("nucleus.html")
         by_lineage = _split_by_lineage(rows)
-        for lineage, lineage_rows in by_lineage.items():
+        for lineage in LINEAGES:
+            lineage_rows = by_lineage.get(lineage) or []
             by_nucleus: Dict[str, List[Dict[str, Any]]] = {}
             for row in lineage_rows:
                 by_nucleus.setdefault(str(row.get("nucleus") or ""), []).append(row)
@@ -1066,6 +1151,10 @@ class SiteBuilder:
             suffix = "" if lineage == "modern" else "-legacy"
             other = _other_lineage(lineage)
             for nucleus, nucleus_rows in by_nucleus.items():
+                if not nucleus:
+                    continue
+                filename = _nucleus_filename(nucleus, lineage)
+                page_path = f"{SITE_DIRNAME}/nucleus/{filename}"
                 by_state: Dict[str, List[Dict[str, Any]]] = {}
                 for row in nucleus_rows:
                     by_state.setdefault(str(row.get("state_slug") or ""), []).append(row)
@@ -1073,7 +1162,8 @@ class SiteBuilder:
                 groups = []
                 for state_slug in sorted(by_state):
                     state_rows = by_state[state_slug]
-                    heading = state_rows[0].get("state_label") or state_slug
+                    heading = state_rows[0].get("state_label") if state_rows else None
+                    heading_latex = state_rows[0].get("state_latex") if state_rows else None
                     table_id = (
                         f"{_nucleus_slug(nucleus)}-{state_slug}{suffix}".replace(
                             "--to--", "-to-"
@@ -1081,16 +1171,14 @@ class SiteBuilder:
                     )
                     groups.append(
                         {
-                            "heading": heading,
-                            "heading_latex": state_rows[0].get("state_latex"),
+                            "heading": heading or state_slug,
+                            "heading_latex": heading_latex,
                             "table_id": table_id,
                             "rows": state_rows,
                             "exports": _exports(state_rows),
                         }
                     )
 
-                filename = _nucleus_filename(nucleus, lineage)
-                page_path = f"{SITE_DIRNAME}/nucleus/{filename}"
                 if nucleus in (nuclei_by_lineage.get(other) or set()):
                     other_target = _nucleus_path(nucleus, other)
                 else:
@@ -1226,6 +1314,16 @@ class SiteBuilder:
                     page_path,
                 ),
                 bundle_href=_href(page_path, str(row.get("bundle_path") or "")),
+                state_extrapolations=_linked_extrapolations(
+                    matching_state(
+                        self._state_exb,
+                        nucleus=nucleus,
+                        state_slug_value=str(row.get("state_slug") or ""),
+                        potential=row.get("potential"),
+                        lineage=lineage,
+                    ),
+                    page_path,
+                ),
                 exports=_exports([row]),
                 statuses=STATUSES,
                 **self._page_chrome(
@@ -1237,6 +1335,88 @@ class SiteBuilder:
                     lineage_modern_href=modern_href,
                     lineage_legacy_href=legacy_href,
                 ),
+            )
+
+    def _render_extrapolation_catalogue(
+        self,
+        environment,
+        lineage_counts: Mapping[str, int],
+    ) -> None:
+        """One Extrapolation B catalogue of every unique state, at site/ and library root."""
+        template = environment.get_template("extrapolation_b_index.html")
+        items = list(self._state_exb_unique)
+        filename = _exb_catalogue_filename()
+        for root, page_path in (
+            ("", f"{SITE_DIRNAME}/{filename}"),
+            (f"{SITE_DIRNAME}/", filename),
+        ):
+            at_root = _page_is_library_root(page_path)
+            context = self._page_chrome(
+                root=root,
+                page_path=page_path,
+                lineage=None,
+                lineage_counts=lineage_counts,
+                record_count=len(items),
+                lineage_modern_href=None,
+                lineage_legacy_href=None,
+                catalog_href=_href(
+                    page_path, _catalogue_path("modern", at_root=at_root)
+                ),
+            )
+            context.update(
+                {
+                    "items": _linked_extrapolations(items, page_path),
+                    "catalogue_page": True,
+                    "library_section": "extrapolation_b",
+                }
+            )
+            target = (
+                self.site_root / filename
+                if root == ""
+                else self.library_root / filename
+            )
+            self._render(target, template, **context)
+            # Keep the previous lineage-specific filename as the same unified page.
+            legacy_name = "extrapolation-b-legacy.html"
+            legacy_target = (
+                self.site_root / legacy_name
+                if root == ""
+                else self.library_root / legacy_name
+            )
+            self._render(legacy_target, template, **context)
+
+    def _render_extrapolation_pages(
+        self,
+        environment,
+        lineage_counts: Mapping[str, int],
+    ) -> None:
+        """One detail page per state supplement, opened by the row's chevron."""
+        template = environment.get_template("extrapolation_b.html")
+        for record in self._state_exb:
+            page = str(record.get("page") or "")
+            if not page:
+                continue
+            page_path = f"{SITE_DIRNAME}/results/{page}"
+            item = _linked_extrapolations([record], page_path)[0]
+            lineage = str(record.get("lineage") or "modern")
+            chrome = self._page_chrome(
+                root="../",
+                page_path=page_path,
+                lineage=lineage,
+                lineage_counts=lineage_counts,
+                record_count=1,
+                lineage_modern_href=None,
+                lineage_legacy_href=None,
+            )
+            chrome["library_section"] = "extrapolation_b"
+            self._render(
+                self.site_root / "results" / page,
+                template,
+                item=item,
+                catalogue_href=_href(
+                    page_path, _exb_catalogue_path(None, at_root=False)
+                ),
+                **chrome,
             )
 
     def _render_comparisons(
@@ -1293,7 +1473,7 @@ class SiteBuilder:
         for stem in _ordered_plot_stems(row, plot_stems):
             target = by_key[f"{stem}_plot"]
             data = by_key.get(f"{stem}_data")
-            csv_path = by_key.get(f"{stem}_data_csv")
+            csv_path = _plot_csv(by_key, stem)
             plots.append(
                 {
                     "name": Path(target).name,
@@ -1315,7 +1495,18 @@ _PLOT_CAPTIONS = {
     "energy_minima_vs_nmax": "Energy minima vs Nmax",
     "predictions_at_nmax300": "Predictions at Nmax = 300",
     "ensemble_validation_loss": "Ensemble validation loss",
+    "extrapolation_b": "Extrapolation B",
+    "extrapolation_b_successive": "Extrapolation B, successive triplets",
 }
+
+
+def _plot_csv(by_key: Mapping[str, str], stem: str) -> Optional[str]:
+    """CSV next to a plot.
+
+    ``{stem}_data_csv`` is a copy of the plot table. ``{stem}_curve_csv`` is the
+    compact Extrapolation B curve, used when that copy is not present.
+    """
+    return by_key.get(f"{stem}_data_csv") or by_key.get(f"{stem}_curve_csv")
 
 
 def _plot_caption(stem: str) -> str:

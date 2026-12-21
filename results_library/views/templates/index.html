@@ -4,12 +4,14 @@
 
 {% block content %}
 <div class="mode-stack">
-  {% if papers_href %}
+  {% if papers_href or extrapolation_b_href %}
   <nav class="mode-switch storage-toggle" aria-label="Library">
     <span class="is-active" aria-current="page">Calculations</span>
-    <a href="{{ papers_href }}">Papers</a>
+    {% if papers_href %}<a href="{{ papers_href }}">Papers</a>{% endif %}
+    {% if extrapolation_b_href %}<a href="{{ extrapolation_b_href }}">Extrapolation B</a>{% endif %}
   </nav>
   {% endif %}
+
   <nav class="mode-switch" aria-label="Training-code path">
     {% if lineage == "modern" %}
     <span class="is-active" aria-current="page">Modern</span>

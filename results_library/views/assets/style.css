@@ -506,6 +506,7 @@ tr[data-href]:hover td { background: var(--accent-soft); }
   text-decoration: none;
 }
 .row-open .icon { width: 1.15rem; height: 1.15rem; }
+tr.exb-first td { border-top: 2px solid var(--line-strong); }
 .paper-block h3 {
   margin: 0;
   font-size: var(--fs-base);
@@ -962,6 +963,7 @@ table.detail th .katex { font-size: 1.15em; }
 .status-working { color: var(--working); }
 .status-published { color: var(--published); }
 .status-superseded { color: var(--superseded); }
+.status-exb { color: var(--ink); }
 
 /* --- detail page ------------------------------------------------------ */
 
@@ -1031,6 +1033,9 @@ table.detail th .katex { font-size: 1.15em; }
   box-shadow: var(--shadow);
   padding: var(--sp-3);
   max-width: 560px;
+}
+.plots-single figure {
+  max-width: min(840px, 100%);
 }
 .plots img {
   max-width: 100%;

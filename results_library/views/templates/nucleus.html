@@ -39,6 +39,9 @@
 {% endif %}
 
 {% for group in groups %}
+{% if group.rows %}
 {{ table_block(group.rows, group.heading, group.table_id, root, group.exports, group.heading_latex) }}
+{% endif %}
 {% endfor %}
+{% if not groups %}<p class="empty">No calculation results.</p>{% endif %}
 {% endblock %}

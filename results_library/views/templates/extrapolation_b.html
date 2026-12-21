@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% from "macros.html" import tex %}
+{% block title %}{{ item.nucleus_label or item.nucleus }} Extrapolation B{% endblock %}
+
+{% block crumbs %}
+  <span class="sep">/</span><a href="{{ catalogue_href }}">Extrapolation B</a>
+  <span class="sep">/</span><span>{{ item.nucleus_label or item.nucleus }}</span>
+{% endblock %}
+
+{% block content %}
+<h1>{{ item.nucleus_label or item.nucleus }} {{ tex(item.state_display_latex or item.state_latex, item.state_display or item.state_label) }} Extrapolation B</h1>
+
+<p class="value-headline">
+  {{ tex(e_inf_latex, e_inf_label) }} =
+  <strong>{{ item.value_label or "n/a" }}</strong>
+  <span class="unit">MeV</span>
+  <span class="status status-exb">Extrapolation B</span>
+</p>
+
+{% if item.plot_href %}
+<section class="plots plots-single">
+  <h2>Plot</h2>
+  <figure>
+    <a href="{{ item.plot_href }}" title="Open full size">
+      <img src="{{ item.plot_href }}" alt="Extrapolation B">
+    </a>
+  </figure>
+</section>
+{% endif %}
+
+<section class="table-block">
+  <h2>Value</h2>
+  <table class="detail">
+    <tbody>
+      <tr><th>{{ tex(e_inf_latex, e_inf_label) }}</th><td>{{ item.value_label }}</td></tr>
+      <tr><th>{{ tex(hw_latex, hw_label) }} selected</th><td>{{ item.quoted_hOmega }}</td></tr>
+      <tr><th>{{ tex(nmax_latex, nmax_label) }}</th><td>{{ item.nmax_range }}</td></tr>
+      <tr><th>{{ tex(hw_latex, hw_label) }}</th><td>{{ item.homega_range }}</td></tr>
+      {% if item.selection_rule %}<tr><th>Selection rule</th><td>{{ item.selection_rule }}</td></tr>{% endif %}
+      {% if item.signed_delta is not none %}<tr><th>Signed Δ</th><td>{{ item.signed_delta }}</td></tr>{% endif %}
+      {% if item.fit_valid is not none %}<tr><th>Fit valid</th><td>{{ item.fit_valid }}</td></tr>{% endif %}
+    </tbody>
+  </table>
+</section>
+
+<section class="table-block">
+  <h2>Files</h2>
+  <ul class="files">
+    {% if item.plot_href %}<li><a href="{{ item.plot_href }}">Plot</a></li>{% endif %}
+    {% if item.data_href %}<li><a href="{{ item.data_href }}">Parquet</a></li>{% endif %}
+    {% if item.csv_href %}<li><a href="{{ item.csv_href }}">Curve CSV</a></li>{% endif %}
+    {% for file in item.library_files or [] %}
+    <li><a href="{{ file.href }}">{{ file.name }}</a> <span class="hint">{{ file.label }}</span></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}

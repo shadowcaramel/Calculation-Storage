@@ -11,7 +11,9 @@
     <span>Calculations</span>
     {% endif %}
     <span class="is-active" aria-current="page">Papers</span>
+    {% if extrapolation_b_href %}<a href="{{ extrapolation_b_href }}">Extrapolation B</a>{% endif %}
   </nav>
+
 </div>
 {% if papers %}
 {% for paper in papers %}

@@ -41,6 +41,7 @@ from results_library.sync_schema import (  # noqa: E402
 from results_library.views.latex import csv_table, latex_table, tsv_table  # noqa: E402
 from results_schema.models import (  # noqa: E402
     Computed,
+    EnsembleInfo,
     Observable,
     Provenance,
     Reference,
@@ -197,6 +198,109 @@ def _c17_relative(run_stamp: str = "2026-08-18_erel") -> ResultRecord:
         artifacts={"histogram_plot": "histogram.png"},
         available=["histogram"],
     )
+
+
+_EXB_BLOCK = {
+    "energy_column": "Eabs",
+    "quoted_hOmega": 18.0,
+    "quoted_E_inf": -112.34924828446657,
+    "selection_rule": "at_or_above_variational_minimum",
+    "at_or_above_variational_minimum": True,
+    "relation_to_variational_minimum": "above",
+    "nmax": [2, 4, 6],
+    "equal_spacing": True,
+    "spacing": 2,
+    "same_parity": True,
+    "fit_valid": True,
+    "common_hOmega": 21,
+    "omitted_hOmega": 0,
+}
+
+
+def _with_extrapolation_b(record: ResultRecord) -> ResultRecord:
+    data = json.loads(record.to_json())
+    data["extrapolation_b"] = dict(_EXB_BLOCK)
+    return ResultRecord.model_validate(data)
+
+
+def _mixed_ann_with_b(run_stamp: str = "2026-08-18_15-02-11") -> ResultRecord:
+    """ANN result that also carries Extrapolation B files. The median stays the ensemble median."""
+    record = _he6_record(
+        run_stamp,
+        status="working",
+        variant=Variant(
+            selection_set="23_loss_straight_ns",
+            bounds={"Nmax": [2, 6], "hOmega": [10, 40]},
+            potential="Daejeon16",
+            config_name="ann",
+        ),
+        provenance=Provenance(run_dir="shared-run", source_sheet="0p2"),
+        ensemble=EnsembleInfo(
+            pipeline_mode="single",
+            ensemble_id=f"{run_stamp}_ann",
+            n_outputs=1,
+            output_columns=["Erel"],
+            selection_name="23_loss_straight_ns",
+            selection_combines="this_output",
+        ),
+        artifacts={
+            "histogram_plot": "histogram.png",
+            "histogram_data": "histogram.parquet",
+            "histogram_data_csv": "histogram.csv",
+            "extrapolation_b_plot": "extrapolation_b_Eabs.jpg",
+            "extrapolation_b_data": "extrapolation_b_Eabs.parquet",
+            "extrapolation_b_curve_csv": "extrapolation_b_Eabs_curve.csv",
+            "extrapolation_b_record": "extrapolation_b_record.json",
+        },
+        available=["histogram", "extrapolation_b"],
+    )
+    return _with_extrapolation_b(record)
+
+
+def _standalone_b(run_stamp: str = "2026-12-16_09-00-00") -> ResultRecord:
+    """Extrapolation B with no ensemble. median holds E∞ only because the field is required."""
+    record = ResultRecord.build(
+        subject=Subject.single("6He", StateRecord(J2=0, parity="+", T2=2, index=2)),
+        observable=Observable(slug="Erel", name="Erel", units="MeV"),
+        computed=Computed(
+            median=_EXB_BLOCK["quoted_E_inf"],
+            Nmax_final=6,
+            uncertainty_method="extrapolation_b_uncertainty_unavailable",
+        ),
+        run_stamp=run_stamp,
+        variant=Variant(
+            selection_set="extrapolation_b",
+            bounds={"Nmax": [2, 6], "hOmega": [10, 40]},
+            potential="Daejeon16",
+            config_name="extrapolation_b",
+            filter_criteria=["extrapolation_b", "gap_minimum"],
+        ),
+        provenance=Provenance(run_dir="shared-run", source_sheet="0p2"),
+        status="probing",
+        available=["extrapolation_b"],
+        artifacts={
+            "extrapolation_b_plot": "extrapolation_b_Eabs.jpg",
+            "extrapolation_b_data": "extrapolation_b_Eabs.parquet",
+            "extrapolation_b_curve_csv": "extrapolation_b_Eabs_curve.csv",
+        },
+    )
+    stored = json.loads(record.to_json())
+    assert "ensemble" not in stored
+    assert "training" not in stored
+    return _with_extrapolation_b(record)
+
+
+def _b_files() -> dict:
+    curve = "hOmega,E_inf,selected\n18,-112.34924828446657,true\n"
+    return {
+        "histogram.png": _PLOT,
+        "histogram.parquet": b"pq",
+        "histogram.csv": _CSV,
+        "extrapolation_b_Eabs.jpg": b"\xff\xd8",
+        "extrapolation_b_Eabs.parquet": b"pq",
+        "extrapolation_b_Eabs_curve.csv": curve,
+        "extrapolation_b_record.json": b"{}",
+    }
 
 
 def _place(
@@ -1651,7 +1755,9 @@ class TestChangesAndPapers:
         index = (site / "index.html").read_text(encoding="utf-8")
         assert "Legacy 2H extrapolations are added." in index
         assert 'id="changes-toggle"' in index
-        assert "storage-toggle" not in index
+        assert "storage-toggle" in index
+        assert "Extrapolation B" in index
+        assert ">Papers<" not in index
         assert "mazur2024machine" not in index
         assert "6He" in index
 
@@ -1679,7 +1785,8 @@ class TestChangesAndPapers:
         (library / "paper-site" / "index.html").write_text("<p>leftover</p>", encoding="utf-8")
         plain = build_site(library, frame)
         plain_html = (plain / "index.html").read_text(encoding="utf-8")
-        assert "storage-toggle" not in plain_html
+        assert "Extrapolation B" in plain_html
+        assert ">Papers<" not in plain_html
         assert "mazur2024machine" not in plain_html
 
         linked = build_site(
@@ -1698,6 +1805,7 @@ class TestChangesAndPapers:
         )
         html = (linked / "index.html").read_text(encoding="utf-8")
         assert "storage-toggle" in html
+        assert ">Papers<" in html
         assert "paper-site/mazur2024machine.html" in html
         result_page = linked / "results" / (frame.iloc[0]["id"].replace("/", "__") + ".html")
         result_html = result_page.read_text(encoding="utf-8")
@@ -1948,4 +2056,261 @@ class TestJointEnsemble:
             _place(library, record)
         issues = lint_library(library, scan_bundles(library))
         assert not any(issue.kind == "ensemble-siblings" for issue in issues)
+
+
+# ---------------------------------------------------------------------------
+# Extrapolation B: mixed attachment vs standalone
+# ---------------------------------------------------------------------------
+
+def _c17_result(observable: str, median: float, run_stamp: str) -> ResultRecord:
+    return ResultRecord.build(
+        subject=Subject.single(
+            "17C", StateRecord(J2=3, parity="+", T2=5, index=1)
+        ),
+        observable=Observable(slug=observable, name=observable, units="MeV"),
+        computed=_computed(median=median),
+        run_stamp=run_stamp,
+        variant=Variant(
+            selection_set="final",
+            bounds={"Nmax": [2, 6], "hOmega": [10, 40]},
+            potential="Daejeon16",
+        ),
+        provenance=Provenance(run_dir="ann-run", source_sheet="(3_2+,5_2)(1)"),
+        status="working",
+    )
+
+
+def _write_state_record(
+    library: Path,
+    *,
+    j2: int,
+    index: int,
+    slug: str,
+    lineage: str = "modern",
+    parity: str = "+",
+) -> None:
+    directory = (
+        library / "bundles" / lineage / "17C" / slug / "extrapolation_b" / "2026-12-16_09-00-00"
+    )
+    directory.mkdir(parents=True)
+    payload = {
+        "schema_version": 3,
+        "record_kind": "state_extrapolation_b",
+        "nucleus": "17C",
+        "state": {"J2": j2, "parity": parity, "T2": 5, "index": index},
+        "potential": "Daejeon16",
+        "run_stamp": "2026-12-16_09-00-00",
+        "lineage": lineage,
+        "provenance": {
+            "energy_column": "Eabs",
+            "source_workbook": "17C Dj16 Eabs long.xlsx",
+            "source_sheet": f"({j2}/2+,5/2)({index})",
+            "run_dir": "17C-exb",
+        },
+        "extrapolation_b": dict(_EXB_BLOCK),
+        "available": ["extrapolation_b"],
+        "artifacts": {
+            "extrapolation_b_plot": "extrapolation_b_Eabs.jpg",
+            "extrapolation_b_data": "extrapolation_b_Eabs.parquet",
+            "extrapolation_b_curve_csv": "extrapolation_b_Eabs_curve.csv",
+        },
+    }
+    (directory / "extrapolation_b.json").write_text(
+        json.dumps(payload), encoding="utf-8"
+    )
+    (directory / "extrapolation_b_Eabs.jpg").write_bytes(b"\xff\xd8")
+    (directory / "extrapolation_b_Eabs.parquet").write_bytes(b"pq")
+    (directory / "extrapolation_b_Eabs_curve.csv").write_text(
+        "hOmega,E_inf,selected\n18,-112.34924828446657,true\n",
+        encoding="utf-8",
+    )
+
+
+class TestExtrapolationB:
+    def test_state_record_is_not_a_result_and_is_shared_by_observables(self, tmp_path):
+        pytest.importorskip("jinja2")
+        pytest.importorskip("openpyxl")
+        from openpyxl import load_workbook
+
+        from results_library.views.app import build_explorer, headline_ids
+        from results_library.views.excel import build_workbook
+        from results_library.views.site import build_site
+
+        library = tmp_path / "state-exb"
+        library.mkdir()
+        source_rel = "sources/aaaaaaaaaaaaaaaa/17C_Dj16_poz_upd.xlsx"
+        source_path = library / source_rel
+        source_path.parent.mkdir(parents=True)
+        source_path.write_bytes(b"xlsx")
+        eabs = _with_extrapolation_b(_c17_result("Eabs", 1.5, "2026-08-18_15-02-11"))
+        eabs.provenance.source_files = [
+            StoredFile(
+                name="17C_Dj16_poz_upd.xlsx",
+                sha256="a" * 64,
+                path=source_rel,
+            )
+        ]
+        ethr = _c17_result("Ethr", 4.25, "2026-08-18_16-00-00")
+        _place(library, eabs, files=_b_files())
+        _place(library, ethr, files={"histogram.png": _PLOT, "histogram.parquet": b"pq", "histogram.csv": _CSV})
+        _write_state_record(library, j2=3, index=1, slug="3_2p-T5_2-n1")
+        _write_state_record(library, j2=3, index=1, slug="3_2p-T5_2-n1", lineage="legacy")
+        _write_state_record(library, j2=5, index=1, slug="5_2p-T5_2-n1")
+        _write_state_record(
+            library, j2=1, index=1, slug="1_2m-T5_2-n1", lineage="legacy", parity="-"
+        )
+
+        frame, scan = build_catalog(library)
+        assert set(frame["observable"]) == {"Eabs", "Ethr"}
+        assert set(frame["selection_set"]) == {"final"}
+        eabs_row = frame.loc[frame["observable"] == "Eabs"].iloc[0]
+        assert eabs_row["median"] == pytest.approx(1.5)
+        assert eabs_row["exb_quoted_E_inf"] == pytest.approx(_EXB_BLOCK["quoted_E_inf"])
+        assert eabs_row["median"] != pytest.approx(eabs_row["exb_quoted_E_inf"])
+        assert "extrapolation_b" not in set(frame["id"].str.split("/").str[2])
+        assert headline_ids(frame.to_dict(orient="records")) == {eabs.id, ethr.id}
+        issues = lint_library(library, scan)
+        assert not any(issue.kind == "state-extrapolation" for issue in issues)
+
+        build_site(library, frame)
+        eabs_page = (library / "site" / "results" / (eabs.id.replace("/", "__") + ".html")).read_text(encoding="utf-8")
+        assert "Median (central value)" in eabs_page
+        assert 'class="exb-row' not in eabs_page
+        assert "One E∞ value per state" not in eabs_page
+        assert "1.500" in eabs_page or "1.5" in eabs_page
+        nucleus = (library / "site" / "nucleus" / "17C.html").read_text(encoding="utf-8")
+        assert "5/2" in nucleus
+        assert 'data-nucleus-tab="exb"' not in nucleus
+        assert 'class="exb-row' not in nucleus
+        assert "Extrapolation B" in nucleus  # top-level nav link
+        index = (library / "site" / "index.html").read_text(encoding="utf-8")
+        assert "Extrapolation B" in index
+        assert 'href="extrapolation-b.html"' in index
+        catalogue = (library / "site" / "extrapolation-b.html").read_text(encoding="utf-8")
+        assert 'class="exb-row' in catalogue
+        assert catalogue.count('class="exb-row') == 3
+        assert "16 Dec 2026" in catalogue
+        assert "-112.349" in catalogue
+        assert "[2, 6]" in catalogue
+        assert "(3/2" in catalogue and "(1)" in catalogue
+        assert "Curve CSV" not in catalogue
+        assert 'data-tex="E_{\\mathrm{abs}}"' in catalogue
+        assert 'class="unit">(MeV)</span>' in catalogue
+        assert " · [" not in catalogue  # selected ħΩ only in the table
+        assert 'data-sort="text"' in catalogue
+        assert 'data-sort="number"' in catalogue
+        assert 'aria-label="Training-code path"' not in catalogue
+        detail_name = "17C__3_2p-T5_2-n1__modern__2026-12-16_09-00-00.html"
+        assert f"results/{detail_name}" in catalogue
+        detail = (library / "site" / "results" / detail_name).read_text(encoding="utf-8")
+        assert 'data-tex="E_{\\infty}"' in detail
+        assert "Median (central value)" not in detail
+        assert "<li><a " in detail and "Plot</a></li>" in detail
+        assert "Parquet</a></li>" in detail
+        assert "Curve CSV</a></li>" in detail
+        assert "extrapolation_b_Eabs.jpg" in detail
+        assert "extrapolation-b.html" in detail
+        assert "plots-single" in detail
+        assert "17C_Dj16_poz_upd.xlsx" in detail
+        assert "original calculation file" in detail
+        assert detail.count("original calculation file") == 1
+        assert "17C_Daej16_NCSM_poz.xlsx" not in detail
+        assert 'aria-label="Training-code path"' not in detail
+
+        build_explorer(library, frame)
+        text = (library / "explorer" / "catalog.js").read_text(encoding="utf-8")
+        payload = json.loads(text[len("window.CATALOG = "):-2])
+        assert {row["observable"] for row in payload["rows"]} == {"Eabs", "Ethr"}
+        assert {row["id"] for row in payload["rows"] if row["headline"]} == {eabs.id, ethr.id}
+        assert {item["state_slug"] for item in payload["state_extrapolations"]} == {
+            "3_2p-T5_2-n1",
+            "5_2p-T5_2-n1",
+            "1_2m-T5_2-n1",
+        }
+        assert len(payload["state_extrapolations"]) == 3
+        first = payload["state_extrapolations"][0]
+        assert first["run_date_label"] == "16 Dec 2026"
+        assert first["value_label"] == "-112.349"
+        assert first["nmax_range"] == "[2, 6]"
+        assert not str(first.get("state_display_latex") or "").startswith("$")
+        assert not str(first.get("state_latex") or "").startswith("$")
+        assert {row["state_slug"] for row in payload["rows"]} == {"3_2p-T5_2-n1"}
+        explorer_js = (library / "explorer" / "explorer.js").read_text(encoding="utf-8")
+        assert "For this state and interaction" not in explorer_js
+        assert "stateExbPanel" not in explorer_js
+        assert "stateExbRef" not in explorer_js
+        assert "data-open-exb" in explorer_js
+        assert 'data-nview="exb"' not in explorer_js
+        assert 'data-lib="exb"' in (library / "explorer.html").read_text(encoding="utf-8")
+        assert "exbCatalogueRoute" in explorer_js
+        assert "data-exb-sort" in explorer_js
+        assert "data-exb-lib" not in explorer_js
+        assert "library_files" in explorer_js
+        assert "eInfTex" in explorer_js and "eAbsObs" in explorer_js
+        assert "E_{\\\\infty}" in explorer_js
+        assert "E_{\\\\mathrm{abs}}" in explorer_js
+        assert ">Plot</a></li>" in explorer_js
+        assert ">Parquet</a></li>" in explorer_js
+        assert ">Curve CSV</a></li>" in explorer_js
+        assert "&gt;</button>" not in explorer_js
+        assert "One E∞ value per state" not in explorer_js
+        assert "State supplement. E∞ is not" not in explorer_js
+        assert "One E∞ value per state" not in catalogue
+
+        book = load_workbook(build_workbook(library, frame, include_probing=True))
+        headers = [book["17C"].cell(1, column).value for column in range(1, book["17C"].max_column + 1)]
+        assert "Extrapolation B E∞" not in headers
+        medians = [
+            book["17C"].cell(row, headers.index("median") + 1).value
+            for row in range(2, book["17C"].max_row + 1)
+        ]
+        assert sorted(medians) == pytest.approx([1.5, 4.25])
+        extra = book["Extrapolation B"]
+        assert extra.max_row == 4
+        assert {extra.cell(row, 2).value for row in range(2, 4)}
+        energies = [extra.cell(row, 5).value for row in range(2, 4)]
+        assert energies == pytest.approx([_EXB_BLOCK["quoted_E_inf"], _EXB_BLOCK["quoted_E_inf"]])
+
+
+def test_each_lineage_sees_its_own_extrapolation_copy():
+    from results_library.state_extrapolations import matching_state
+
+    records = [
+        {
+            "nucleus": "17C",
+            "state_slug": "3_2p-T5_2-n1",
+            "potential": "Daejeon16",
+            "lineage": "modern",
+            "run_stamp": "2026-12-16_00-43-20",
+            "plot": "bundles/modern/17C/3_2p-T5_2-n1/extrapolation_b/plot.jpg",
+        },
+        {
+            "nucleus": "17C",
+            "state_slug": "3_2p-T5_2-n1",
+            "potential": "Daejeon16",
+            "lineage": "legacy",
+            "run_stamp": "2026-12-16_00-43-20",
+            "plot": "bundles/legacy/17C/3_2p-T5_2-n1/extrapolation_b/plot.jpg",
+        },
+    ]
+    modern = matching_state(
+        records,
+        nucleus="17C",
+        state_slug_value="3_2p-T5_2-n1",
+        potential="Daejeon16",
+        lineage="modern",
+    )
+    legacy = matching_state(
+        records,
+        nucleus="17C",
+        state_slug_value="3_2p-T5_2-n1",
+        potential="Daejeon16",
+        lineage="legacy",
+    )
+    assert [item["plot"] for item in modern] == [
+        "bundles/modern/17C/3_2p-T5_2-n1/extrapolation_b/plot.jpg"
+    ]
+    assert [item["plot"] for item in legacy] == [
+        "bundles/legacy/17C/3_2p-T5_2-n1/extrapolation_b/plot.jpg"
+    ]
 
