@@ -14,7 +14,7 @@
  *   #papers                      the papers and their checks
  *   #papers/p/<paper>            one paper
  *   #papers/p/<paper>/r/<id>     one paper, with a result in the side panel
- *   #exb/modern                  Extrapolation B catalogue for one lineage
+ *   #exb                         Extrapolation B catalogue
  *   #exb/x/<exb key>             Extrapolation B, with that record in the side panel
  */
 
@@ -51,7 +51,7 @@
     p.loose.forEach(function (c) { (CHECKS_BY_RESULT[c.result] = CHECKS_BY_RESULT[c.result] || []).push({ paper: p, material: null, check: c }); });
   });
 
-  var state = { lib: "modern", view: null, search: null, nuc: null, fam: null, sel: null, exb: null, exbLineage: "modern", paper: null, pot: null, nview: "scheme", facets: {}, facetFam: null, xaxis: null, zoom: true, sort: { key: "date", dir: -1 } };
+  var state = { lib: "modern", view: null, search: null, nuc: null, fam: null, sel: null, exb: null, paper: null, pot: null, nview: "scheme", facets: {}, facetFam: null, xaxis: null, zoom: true, sort: { key: "date", dir: -1 }, exbSort: { key: "date", dir: -1 } };
 
   // ---- helpers ---------------------------------------------------------
 
@@ -109,8 +109,8 @@
   function exbRoute(key) {
     return "#exb/x/" + encodeURIComponent(key);
   }
-  function exbCatalogueRoute(lineage) {
-    return "#exb/" + (lineage === "legacy" ? "legacy" : "modern");
+  function exbCatalogueRoute() {
+    return "#exb";
   }
   function eInfTex() { return tex("E_{\\infty}", "E\u221e"); }
   function eAbsObs() { return tex("E_{\\mathrm{abs}}", "Eabs") + ' <span class="u">(MeV)</span>'; }
@@ -926,25 +926,46 @@
     return s;
   }
 
-  function stateExbList(lineage) {
-    return (CAT.state_extrapolations || []).filter(function (s) {
-      return !lineage || s.lineage === lineage;
-    });
+  function stateExbList() {
+    return (CAT.state_extrapolations || []).slice();
   }
 
-  function stateExbTable(lineage) {
-    var items = stateExbList(lineage).slice().sort(function (a, b) {
-      return String(b.run_datetime || "").localeCompare(String(a.run_datetime || ""))
-        || String(a.nucleus || "").localeCompare(String(b.nucleus || ""))
-        || String(a.state_slug || "").localeCompare(String(b.state_slug || ""));
+  function exbSortTh(key, label) {
+    var on = state.exbSort.key === key, dir = on ? state.exbSort.dir : 0;
+    return '<th aria-sort="' + (dir > 0 ? "ascending" : dir < 0 ? "descending" : "none") + '"><button type="button" class="sort' + (on ? " on" : "") + '" data-exb-sort="' + esc(key) + '">' + label + '<span class="arr" aria-hidden="true">' + (dir > 0 ? "↑" : dir < 0 ? "↓" : "↕") + "</span></button></th>";
+  }
+
+  function exbSortValue(s, key) {
+    if (key === "date") return String(s.run_datetime || s.run_stamp || "");
+    if (key === "nucleus") return String(s.nucleus || "");
+    if (key === "state") return String(s.state_display || s.state_label || s.state_slug || "");
+    if (key === "observable") return String(s.energy_column || "Eabs");
+    if (key === "potential") return String(s.potential || "");
+    if (key === "value") return s.quoted_E_inf == null ? Number.NEGATIVE_INFINITY : Number(s.quoted_E_inf);
+    if (key === "nmax") return s.nmax_sort == null ? Number.NEGATIVE_INFINITY : Number(s.nmax_sort);
+    if (key === "homega") return s.quoted_hOmega == null ? Number.NEGATIVE_INFINITY : Number(s.quoted_hOmega);
+    if (key === "status") return "Extrapolation B";
+    return "";
+  }
+
+  function stateExbTable() {
+    var items = stateExbList();
+    var key = state.exbSort.key, dir = state.exbSort.dir;
+    items.sort(function (a, b) {
+      var left = exbSortValue(a, key), right = exbSortValue(b, key);
+      if (left < right) return dir > 0 ? -1 : 1;
+      if (left > right) return dir > 0 ? 1 : -1;
+      return String(a.state_slug || "").localeCompare(String(b.state_slug || ""));
     });
     if (!items.length) {
-      return '<div class="panel exb-panel"><div class="panel-h"><h2>Extrapolation B</h2></div><p class="empty">No Extrapolation B records in ' + libName(lineage) + ".</p></div>";
+      return '<div class="panel exb-panel"><div class="panel-h"><h2>Extrapolation B</h2></div><p class="empty">No Extrapolation B records yet.</p></div>';
     }
-    var o = '<div class="panel exb-panel"><div class="panel-h"><h2>Extrapolation B</h2><span class="hint">' + plural(items.length, "state", "states") + "</span></div><div class=\"tablewrap\"><table class=\"pivot exb\"><thead><tr><th>Date</th><th>Nucleus</th><th>State</th><th>Observable</th><th>Potential</th><th>Value</th><th>" + nmaxTex() + "</th><th>" + hwTex() + "</th><th>Status</th></tr></thead><tbody>";
+    var o = '<div class="panel exb-panel"><div class="panel-h"><h2>Extrapolation B</h2><span class="hint">' + plural(items.length, "state", "states") + "</span></div><div class=\"tablewrap\"><table class=\"pivot exb\"><thead><tr>" +
+      exbSortTh("date", "Date") + exbSortTh("nucleus", "Nucleus") + exbSortTh("state", "State") + exbSortTh("observable", "Observable") + exbSortTh("potential", "Potential") + exbSortTh("value", "Value") + exbSortTh("nmax", nmaxTex()) + exbSortTh("homega", hwTex()) + exbSortTh("status", "Status") +
+      "</tr></thead><tbody>";
     items.forEach(function (s, i) {
-      var key = exbKey(s);
-      o += '<tr class="exb-row' + (i === 0 ? " exb-first" : "") + (state.exb === key ? " sel" : "") + '" data-open-exb="' + esc(key) + '" tabindex="0">';
+      var recKey = exbKey(s);
+      o += '<tr class="exb-row' + (i === 0 ? " exb-first" : "") + (state.exb === recKey ? " sel" : "") + '" data-open-exb="' + esc(recKey) + '" tabindex="0">';
       o += '<td class="num">' + esc(s.run_date_label || "") + "</td>";
       o += "<td>" + nucHtml(s.nucleus) + "</td>";
       o += "<td>" + tex(s.state_display_latex || s.state_latex, s.state_display || s.state_label) + "</td>";
@@ -960,29 +981,23 @@
   }
 
   function renderExbRail() {
-    var lineage = state.exbLineage || "modern";
-    var items = stateExbList(lineage);
+    var items = stateExbList();
     var byNuc = {};
     items.forEach(function (s) { (byNuc[s.nucleus] = byNuc[s.nucleus] || []).push(s); });
     var h = '<div class="eyebrow">Extrapolation B</div><nav class="tree" aria-label="Extrapolation B">';
-    h += '<a href="' + exbCatalogueRoute(lineage) + '"' + (!state.exb ? ' aria-current="page"' : "") + ">All states</a>";
+    h += '<a href="' + exbCatalogueRoute() + '"' + (!state.exb ? ' aria-current="page"' : "") + ">All states</a>";
     Object.keys(byNuc).sort(nucOrder).forEach(function (n) {
-      h += '<a href="' + exbCatalogueRoute(lineage) + '"><span class="nuc">' + nucHtml(n) + '</span><span class="c">' + byNuc[n].length + "</span></a>";
+      h += '<a href="' + exbCatalogueRoute() + '"><span class="nuc">' + nucHtml(n) + '</span><span class="c">' + byNuc[n].length + "</span></a>";
     });
     $("rail").innerHTML = h + "</nav>";
     typeset($("rail"));
   }
 
   function renderExb() {
-    var lineage = state.exbLineage || "modern";
-    var counts = { modern: stateExbList("modern").length, legacy: stateExbList("legacy").length };
     var h = '<div class="stack"><div class="intro"><div class="crumbs"><span>Extrapolation B</span></div>';
     h += '<h1 class="caps" style="margin-top:8px">Extrapolation B</h1>';
-    h += '<p class="lede">One ' + eInfTex() + " value per state for the " + libName(lineage).toLowerCase() + " lineage.</p></div>";
-    h += '<div class="seg big" role="group" aria-label="Training-code path">' +
-      '<button type="button" data-exb-lib="modern" aria-pressed="' + (lineage === "modern") + '">Modern ' + counts.modern + "</button>" +
-      '<button type="button" data-exb-lib="legacy" aria-pressed="' + (lineage === "legacy") + '">Legacy ' + counts.legacy + "</button></div>";
-    h += stateExbTable(lineage) + "</div>";
+    h += '<p class="lede">One ' + eInfTex() + " value per state.</p></div>";
+    h += stateExbTable() + "</div>";
     $("main").innerHTML = h;
   }
 
@@ -1238,11 +1253,17 @@
     if (s.signed_delta != null) o += '<dt>Signed Δ</dt><dd class="num">' + esc(num(s.signed_delta)) + "</dd>";
     if (s.fit_valid != null) o += "<dt>Fit valid</dt><dd>" + esc(String(s.fit_valid)) + "</dd>";
     o += "</dl></div>";
-    if (s.plot) o += '<div class="sec"><div class="eyebrow">Plot</div><div class="thumbs"><button type="button" class="thumb" data-exb-plot="1"><img src="' + href(s.plot) + '" alt="Extrapolation B" loading="lazy"><span>Extrapolation B</span></button></div></div>';
+    if (s.plot) o += '<div class="sec"><div class="eyebrow">Plot</div><div class="thumbs single"><button type="button" class="thumb" data-exb-plot="1"><img src="' + href(s.plot) + '" alt="Extrapolation B" loading="lazy"><span>Extrapolation B</span></button></div></div>';
     o += '<div class="sec"><div class="eyebrow">Files</div><ul class="files">';
     if (s.plot) o += '<li><a href="' + href(s.plot) + '">Plot</a></li>';
     if (s.data) o += '<li><a href="' + href(s.data) + '">Parquet</a></li>';
     if (s.csv) o += '<li><a href="' + href(s.csv) + '">Curve CSV</a></li>';
+    (s.library_files || s.source_files || []).forEach(function (file) {
+      var name = file.name || "";
+      var target = file.href || file.path || "";
+      if (!name || !target) return;
+      o += '<li><a href="' + href(target) + '">' + esc(name) + "</a>" + (file.label ? ' <span class="hint">' + esc(file.label) + "</span>" : ' <span class="hint">original calculation file</span>') + "</li>";
+    });
     o += "</ul></div>";
     panel.innerHTML = o;
     typeset(panel);
@@ -1380,19 +1401,7 @@
       state.lib = "exb";
       if (parts[1] === "x" && parts[2]) {
         var exbId = decode(parts.slice(2).join("/"));
-        var rec = EXB[exbId];
-        if (rec) {
-          state.exb = exbId;
-          state.exbLineage = lastLib = rec.lineage;
-        } else {
-          state.exbLineage = lastLib;
-        }
-        return;
-      }
-      if (parts[1] === "legacy" || parts[1] === "modern") {
-        state.exbLineage = lastLib = parts[1];
-      } else {
-        state.exbLineage = lastLib;
+        if (EXB[exbId]) state.exb = exbId;
       }
       return;
     }
@@ -1422,7 +1431,7 @@
   function redrawFamily() { renderFamily(); typeset($("main")); }
   function closeRoute() {
     if (state.lib === "papers") return state.paper ? paperRoute(state.paper) : "#papers";
-    if (state.lib === "exb") return exbCatalogueRoute(state.exbLineage || lastLib);
+    if (state.lib === "exb") return exbCatalogueRoute();
     if (state.fam) return route(state.lib, "f", state.fam);
     if (state.nuc) return route(state.lib, "n", state.nuc);
     return route(state.lib);
@@ -1484,11 +1493,15 @@
     if (t.closest("#libs")) {
       var lib = t.getAttribute("data-lib");
       if (lib === "papers") location.hash = "#papers";
-      else if (lib === "exb") location.hash = exbCatalogueRoute(lastLib);
+      else if (lib === "exb") location.hash = exbCatalogueRoute();
       else location.hash = route(lib);
       return;
     }
-    if (t.hasAttribute("data-exb-lib")) { location.hash = exbCatalogueRoute(t.getAttribute("data-exb-lib")); return; }
+    if (t.hasAttribute("data-exb-sort")) {
+      var exbKeyName = t.getAttribute("data-exb-sort");
+      state.exbSort = state.exbSort.key === exbKeyName ? { key: exbKeyName, dir: -state.exbSort.dir } : { key: exbKeyName, dir: 1 };
+      renderExb(); typeset($("main")); return;
+    }
     if (t.id === "theme") { toggleTheme(); return; }
     if (t.classList.contains("pt") || t.hasAttribute("data-open")) { location.hash = resultRoute(t.getAttribute("data-id") || t.getAttribute("data-open")); return; }
     if (t.hasAttribute("data-close")) { location.hash = closeRoute(); return; }

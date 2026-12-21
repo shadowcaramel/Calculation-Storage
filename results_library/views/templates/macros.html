@@ -138,29 +138,29 @@
   <table class="results">
     <thead>
       <tr>
-        <th>Date</th>
-        <th>Nucleus</th>
-        <th>State</th>
-        <th>Observable</th>
-        <th>Potential</th>
-        <th>Value</th>
-        <th>{{ tex(nmax_latex, nmax_label) }}</th>
-        <th>{{ tex(hw_latex, hw_label) }}</th>
-        <th>Status</th>
+        <th data-sort="text" class="sorted-desc">Date</th>
+        <th data-sort="text">Nucleus</th>
+        <th data-sort="text">State</th>
+        <th data-sort="text">Observable</th>
+        <th data-sort="text">Potential</th>
+        <th data-sort="number">Value</th>
+        <th data-sort="number">{{ tex(nmax_latex, nmax_label) }}</th>
+        <th data-sort="number">{{ tex(hw_latex, hw_label) }}</th>
+        <th data-sort="text">Status</th>
         <th></th>
       </tr>
     </thead>
     <tbody>
       {% for item in items %}
       <tr class="exb-row" data-href="{{ item.page_href or (root + 'results/' + item.page) }}">
-        <td>{{ item.run_date_label or "" }}</td>
+        <td data-value="{{ item.run_datetime or item.run_stamp or '' }}">{{ item.run_date_label or "" }}</td>
         <td>{{ item.nucleus_label or item.nucleus }}</td>
-        <td>{{ tex(item.state_display_latex or item.state_latex, item.state_display or item.state_label or item.state_slug) }}</td>
-        <td>{{ tex(eabs_obs_latex, item.energy_column or "Eabs") }} <span class="unit">(MeV)</span></td>
+        <td data-value="{{ item.state_display or item.state_label or item.state_slug }}">{{ tex(item.state_display_latex or item.state_latex, item.state_display or item.state_label or item.state_slug) }}</td>
+        <td data-value="{{ item.energy_column or 'Eabs' }}">{{ tex(eabs_obs_latex, item.energy_column or "Eabs") }} <span class="unit">(MeV)</span></td>
         <td>{{ item.potential or "unspecified" }}</td>
-        <td class="num">{{ item.value_label }}</td>
-        <td class="num">{{ item.nmax_range or "" }}</td>
-        <td class="num">{% if item.quoted_hOmega is not none %}{{ item.quoted_hOmega }}{% endif %}</td>
+        <td class="num" data-value="{{ item.quoted_E_inf if item.quoted_E_inf is not none else '' }}">{{ item.value_label }}</td>
+        <td class="num" data-value="{{ item.nmax_sort if item.nmax_sort is not none else '' }}">{{ item.nmax_range or "" }}</td>
+        <td class="num" data-value="{{ item.quoted_hOmega if item.quoted_hOmega is not none else '' }}">{% if item.quoted_hOmega is not none %}{{ item.quoted_hOmega }}{% endif %}</td>
         <td><span class="status status-exb">Extrapolation B</span></td>
         <td><a class="row-open" href="{{ item.page_href or (root + 'results/' + item.page) }}" aria-label="Open">{{ icon("chevron-right") }}</a></td>
       </tr>

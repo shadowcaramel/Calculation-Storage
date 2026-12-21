@@ -48,11 +48,22 @@
     {% if not catalogue_page %}
     {% if papers_href or extrapolation_b_href %}
     <nav class="lineage-toggle storage-toggle" aria-label="Library">
+      {% if library_section == "extrapolation_b" %}
+      <a class="lineage-option" href="{{ catalog_href | default(root + 'index.html') }}">Calculations</a>
+      {% else %}
       <span class="lineage-option is-active" aria-current="page">Calculations</span>
+      {% endif %}
       {% if papers_href %}<a class="lineage-option" href="{{ papers_href }}">Papers</a>{% endif %}
-      {% if extrapolation_b_href %}<a class="lineage-option" href="{{ extrapolation_b_href }}">Extrapolation B</a>{% endif %}
+      {% if extrapolation_b_href %}
+      {% if library_section == "extrapolation_b" %}
+      <span class="lineage-option is-active" aria-current="page">Extrapolation B</span>
+      {% else %}
+      <a class="lineage-option" href="{{ extrapolation_b_href }}">Extrapolation B</a>
+      {% endif %}
+      {% endif %}
     </nav>
     {% endif %}
+    {% if library_section != "extrapolation_b" %}
     <nav class="lineage-toggle" aria-label="Training-code path">
       {% if lineage == "modern" %}
       <span class="lineage-option is-active" aria-current="page">Modern</span>
@@ -65,6 +76,7 @@
       <a class="lineage-option" href="{{ lineage_legacy_href }}">Legacy</a>
       {% endif %}
     </nav>
+    {% endif %}
     {% endif %}
 
     <div class="header-actions">

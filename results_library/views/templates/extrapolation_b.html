@@ -18,7 +18,7 @@
 </p>
 
 {% if item.plot_href %}
-<section class="plots">
+<section class="plots plots-single">
   <h2>Plot</h2>
   <figure>
     <a href="{{ item.plot_href }}" title="Open full size">
@@ -49,6 +49,9 @@
     {% if item.plot_href %}<li><a href="{{ item.plot_href }}">Plot</a></li>{% endif %}
     {% if item.data_href %}<li><a href="{{ item.data_href }}">Parquet</a></li>{% endif %}
     {% if item.csv_href %}<li><a href="{{ item.csv_href }}">Curve CSV</a></li>{% endif %}
+    {% for file in item.library_files or [] %}
+    <li><a href="{{ file.href }}">{{ file.name }}</a> <span class="hint">{{ file.label }}</span></li>
+    {% endfor %}
   </ul>
 </section>
 {% endblock %}

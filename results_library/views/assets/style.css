@@ -1034,6 +1034,9 @@ table.detail th .katex { font-size: 1.15em; }
   padding: var(--sp-3);
   max-width: 560px;
 }
+.plots-single figure {
+  max-width: min(840px, 100%);
+}
 .plots img {
   max-width: 100%;
   height: auto;

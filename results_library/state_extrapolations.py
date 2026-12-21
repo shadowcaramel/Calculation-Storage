@@ -12,8 +12,9 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any, Dict, Iterable, List, Mapping, Optional
 
+from results_library.catalog import LIST_SEPARATOR
 from results_schema.labels import nuclide_unicode, state_latex, state_unicode
 from results_schema.slugs import format_run_date_label, run_datetime_sort_key, state_slug
 
@@ -81,6 +82,18 @@ def _curve_homega_span(directory: Path, artifacts: Mapping[str, Any]) -> str:
     return _span(min(values), max(values))
 
 
+def _nmax_sort(nmax: Any) -> Optional[float]:
+    if not isinstance(nmax, (list, tuple)) or not nmax:
+        return None
+    numbers: List[float] = []
+    for item in nmax:
+        try:
+            numbers.append(float(item))
+        except (TypeError, ValueError):
+            return None
+    return max(numbers) if numbers else None
+
+
 def _nmax_span(nmax: Any) -> str:
     if not isinstance(nmax, (list, tuple)) or not nmax:
         return ""
@@ -128,6 +141,212 @@ def lint_state_extrapolations(library_root: Path) -> List[str]:
     """Problems a producer should fix before the records are shown."""
     _records, problems = _scan(Path(library_root))
     return problems
+
+
+def _stored_source_files(value: Any) -> List[Dict[str, str]]:
+    """``{name, path, sha256}`` entries already stored on the record, if any."""
+    if not value:
+        return []
+    items = value if isinstance(value, list) else [value]
+    files: List[Dict[str, str]] = []
+    for item in items:
+        if not isinstance(item, Mapping):
+            continue
+        path = str(item.get("path") or "").strip()
+        name = str(item.get("name") or Path(path).name).strip()
+        if not path and not name:
+            continue
+        files.append(
+            {
+                "name": name,
+                "path": path,
+                "sha256": str(item.get("sha256") or ""),
+            }
+        )
+    return files
+
+
+def _split_joined(value: Any) -> List[str]:
+    if value is None:
+        return []
+    if isinstance(value, (list, tuple)):
+        return [str(item) for item in value if item not in (None, "")]
+    text = str(value).strip()
+    if not text:
+        return []
+    return [part.strip() for part in text.split(LIST_SEPARATOR) if part.strip()]
+
+
+def _parity_of(record: Mapping[str, Any]) -> str:
+    slug = str(record.get("state_slug") or "")
+    if "m-" in slug or slug.endswith("m"):
+        return "-"
+    if "p-" in slug or slug.endswith("p"):
+        return "+"
+    return ""
+
+
+def _source_index(library_root: Path) -> Dict[str, List[str]]:
+    """Basename -> library-relative paths already stored under ``sources/``."""
+    found: Dict[str, List[str]] = {}
+    root = Path(library_root) / "sources"
+    if not root.is_dir():
+        return found
+    for path in root.glob("*/*"):
+        if path.is_file():
+            found.setdefault(path.name, []).append(
+                path.relative_to(library_root).as_posix()
+            )
+    return found
+
+
+def _catalog_source_files(row: Mapping[str, Any]) -> List[Dict[str, str]]:
+    paths = _split_joined(row.get("source_files_path"))
+    names = _split_joined(row.get("source_files_name"))
+    hashes = _split_joined(row.get("source_files_sha256"))
+    files: List[Dict[str, str]] = []
+    for index, path in enumerate(paths):
+        name = names[index] if index < len(names) else Path(path).name
+        files.append(
+            {
+                "name": name,
+                "path": path,
+                "sha256": hashes[index] if index < len(hashes) else "",
+            }
+        )
+    return files
+
+
+def unique_state_extrapolations(
+    records: Iterable[Mapping[str, Any]],
+) -> List[Dict[str, Any]]:
+    """One record per nucleus, state, and potential.
+
+    Extrapolation B is deterministic, so a modern copy and a legacy copy of
+    the same state are the same fit. Prefer the newest run, then the modern
+    copy when both exist, and keep a state that only has a legacy copy.
+    """
+    best: Dict[tuple[str, str, str], Dict[str, Any]] = {}
+    for record in records:
+        key = (
+            str(record.get("nucleus") or ""),
+            str(record.get("state_slug") or ""),
+            str(record.get("potential") or ""),
+        )
+        if not key[0] or not key[1]:
+            continue
+        current = best.get(key)
+        if current is None or _better_copy(record, current):
+            best[key] = dict(record)
+    chosen = list(best.values())
+    chosen.sort(
+        key=lambda record: (
+            str(record.get("run_datetime") or ""),
+            str(record.get("nucleus") or ""),
+            str(record.get("state_slug") or ""),
+            str(record.get("potential") or ""),
+        ),
+        reverse=True,
+    )
+    return chosen
+
+
+def _better_copy(candidate: Mapping[str, Any], current: Mapping[str, Any]) -> bool:
+    left = str(candidate.get("run_stamp") or "")
+    right = str(current.get("run_stamp") or "")
+    if left != right:
+        return left > right
+    return candidate.get("lineage") == "modern" and current.get("lineage") != "modern"
+
+
+def attach_source_files(
+    records: Iterable[Mapping[str, Any]],
+    catalog_rows: Iterable[Mapping[str, Any]],
+    library_root: Path,
+) -> List[Dict[str, Any]]:
+    """Link each record to source dumps already stored for ANN results.
+
+    Uses ``source_files`` on the Extrapolation B record when present. Otherwise
+    reuses the ANN catalog's ``source_files`` for the same nucleus and state,
+    then any same-nucleus, same-parity dump. Paths stay the existing
+    ``sources/<hash>/`` copies; nothing is duplicated.
+    """
+    rows = [dict(row) for row in catalog_rows]
+    by_state: Dict[tuple[str, str, str], List[Dict[str, str]]] = {}
+    by_state_any: Dict[tuple[str, str], List[Dict[str, str]]] = {}
+    by_parity: Dict[tuple[str, str], List[Dict[str, str]]] = {}
+    for row in rows:
+        files = _catalog_source_files(row)
+        if not files:
+            continue
+        nucleus = str(row.get("nucleus") or "")
+        slug = str(row.get("state_slug") or "")
+        potential = str(row.get("potential") or "")
+        if nucleus and slug:
+            key = (nucleus, slug, potential)
+            by_state.setdefault(key, [])
+            any_key = (nucleus, slug)
+            by_state_any.setdefault(any_key, [])
+            for item in files:
+                if item not in by_state[key]:
+                    by_state[key].append(item)
+                if item not in by_state_any[any_key]:
+                    by_state_any[any_key].append(item)
+            parity = _parity_of(row)
+            if parity:
+                parity_key = (nucleus, parity)
+                by_parity.setdefault(parity_key, [])
+                for item in files:
+                    if item not in by_parity[parity_key]:
+                        by_parity[parity_key].append(item)
+
+    on_disk = _source_index(library_root)
+    attached: List[Dict[str, Any]] = []
+    for record in records:
+        item = dict(record)
+        files = list(item.get("source_files") or [])
+        if not files:
+            files = list(
+                by_state.get(
+                    (
+                        str(item.get("nucleus") or ""),
+                        str(item.get("state_slug") or ""),
+                        str(item.get("potential") or ""),
+                    )
+                )
+                or by_state_any.get(
+                    (
+                        str(item.get("nucleus") or ""),
+                        str(item.get("state_slug") or ""),
+                    )
+                )
+                or []
+            )
+        if not files:
+            files = list(
+                by_parity.get(
+                    (str(item.get("nucleus") or ""), _parity_of(item))
+                )
+                or []
+            )
+        resolved: List[Dict[str, str]] = []
+        for entry in files:
+            path = str(entry.get("path") or "")
+            name = str(entry.get("name") or Path(path).name)
+            if path and (Path(library_root) / path).is_file():
+                resolved.append({"name": name, "path": path, "sha256": str(entry.get("sha256") or "")})
+                continue
+            matches = on_disk.get(name) or []
+            if matches:
+                resolved.append({"name": name, "path": matches[0], "sha256": ""})
+        item["source_files"] = resolved
+        workbook = str(item.get("source_workbook") or "")
+        prepared = on_disk.get(workbook) or []
+        item["prepared_file"] = (
+            {"name": workbook, "path": prepared[0]} if workbook and prepared else None
+        )
+        attached.append(item)
+    return attached
 
 
 def matching_state(
@@ -297,10 +516,12 @@ def _view(
         "energy_column": str(provenance.get("energy_column") or "Eabs"),
         "source_sheet": provenance.get("source_sheet"),
         "source_workbook": provenance.get("source_workbook"),
+        "source_files": _stored_source_files(provenance.get("source_files")),
         "quoted_hOmega": quoted_h,
         "quoted_E_inf": quoted_e,
         "value_label": _value_label(quoted_e, uncertainty),
         "nmax_range": _nmax_span(block.get("nmax")),
+        "nmax_sort": _nmax_sort(block.get("nmax")),
         "homega_range": _curve_homega_span(path.parent, artifacts),
         "selection_rule": block.get("selection_rule"),
         "signed_delta": signed,

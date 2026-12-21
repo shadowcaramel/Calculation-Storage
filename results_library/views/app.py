@@ -26,7 +26,11 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 import pandas as pd
 
 from results_library.comparisons import load_comparisons
-from results_library.state_extrapolations import load_state_extrapolations
+from results_library.state_extrapolations import (
+    attach_source_files,
+    load_state_extrapolations,
+    unique_state_extrapolations,
+)
 from results_library.views.latex import latex_table, tsv_table
 from results_library.views.site import (
     _IMAGE_SUFFIXES,
@@ -356,7 +360,13 @@ def explorer_data(
 
     state_exb = [
         _export_state_extrapolation(record)
-        for record in load_state_extrapolations(library_root)
+        for record in unique_state_extrapolations(
+            attach_source_files(
+                load_state_extrapolations(library_root),
+                records,
+                library_root,
+            )
+        )
     ]
     nuclei = {}
     for row in rows:
@@ -408,6 +418,32 @@ def _export_state_extrapolation(record: Mapping[str, Any]) -> Dict[str, Any]:
     out = {key: _clean(value) for key, value in record.items()}
     out["state_latex"] = _strip_dollars(record.get("state_latex"))
     out["state_display_latex"] = _strip_dollars(record.get("state_display_latex"))
+    files = []
+    for entry in record.get("source_files") or []:
+        if not isinstance(entry, Mapping):
+            continue
+        path = str(entry.get("path") or "")
+        if not path:
+            continue
+        files.append(
+            {
+                "name": str(entry.get("name") or Path(path).name),
+                "path": path,
+                "href": path,
+                "label": "original calculation file",
+            }
+        )
+    prepared = record.get("prepared_file")
+    if isinstance(prepared, Mapping) and prepared.get("path"):
+        files.append(
+            {
+                "name": str(prepared.get("name") or Path(str(prepared.get("path"))).name),
+                "path": str(prepared.get("path")),
+                "href": str(prepared.get("path")),
+                "label": "prepared workbook",
+            }
+        )
+    out["library_files"] = files
     return out
 
 

@@ -429,9 +429,11 @@ tr.exb-first td { border-top: 2px solid var(--rule); }
 .sec > .eyebrow { border-bottom: 2px solid var(--rule); padding-bottom: 6px; color: var(--ink); }
 .thumbs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .thumbs.wide { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.thumbs.single { grid-template-columns: minmax(0, 1fr); }
 .thumb { border: 1.5px solid var(--ink); background: var(--surface); padding: 6px; cursor: zoom-in; text-align: left; display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: var(--ink); }
 .thumb:hover { border-color: var(--acc); box-shadow: inset 0 0 0 1.5px var(--acc); }
 .thumb img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #fff; }
+.thumbs.single .thumb img { aspect-ratio: auto; max-height: none; }
 .thumb span { font-size: 11.5px; color: var(--muted); }
 .thumb b { color: var(--ink); font-weight: 600; }
 .note { font-size: 13px; color: var(--ink-2); white-space: pre-wrap; background: var(--paper); border-left: 4px solid var(--acc); padding: 10px 12px; }

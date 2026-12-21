@@ -2080,19 +2080,27 @@ def _c17_result(observable: str, median: float, run_stamp: str) -> ResultRecord:
     )
 
 
-def _write_state_record(library: Path, *, j2: int, index: int, slug: str) -> None:
+def _write_state_record(
+    library: Path,
+    *,
+    j2: int,
+    index: int,
+    slug: str,
+    lineage: str = "modern",
+    parity: str = "+",
+) -> None:
     directory = (
-        library / "bundles" / "modern" / "17C" / slug / "extrapolation_b" / "2026-12-16_09-00-00"
+        library / "bundles" / lineage / "17C" / slug / "extrapolation_b" / "2026-12-16_09-00-00"
     )
     directory.mkdir(parents=True)
     payload = {
         "schema_version": 3,
         "record_kind": "state_extrapolation_b",
         "nucleus": "17C",
-        "state": {"J2": j2, "parity": "+", "T2": 5, "index": index},
+        "state": {"J2": j2, "parity": parity, "T2": 5, "index": index},
         "potential": "Daejeon16",
         "run_stamp": "2026-12-16_09-00-00",
-        "lineage": "modern",
+        "lineage": lineage,
         "provenance": {
             "energy_column": "Eabs",
             "source_workbook": "17C Dj16 Eabs long.xlsx",
@@ -2130,12 +2138,27 @@ class TestExtrapolationB:
 
         library = tmp_path / "state-exb"
         library.mkdir()
+        source_rel = "sources/aaaaaaaaaaaaaaaa/17C_Dj16_poz_upd.xlsx"
+        source_path = library / source_rel
+        source_path.parent.mkdir(parents=True)
+        source_path.write_bytes(b"xlsx")
         eabs = _with_extrapolation_b(_c17_result("Eabs", 1.5, "2026-08-18_15-02-11"))
+        eabs.provenance.source_files = [
+            StoredFile(
+                name="17C_Dj16_poz_upd.xlsx",
+                sha256="a" * 64,
+                path=source_rel,
+            )
+        ]
         ethr = _c17_result("Ethr", 4.25, "2026-08-18_16-00-00")
         _place(library, eabs, files=_b_files())
         _place(library, ethr, files={"histogram.png": _PLOT, "histogram.parquet": b"pq", "histogram.csv": _CSV})
         _write_state_record(library, j2=3, index=1, slug="3_2p-T5_2-n1")
+        _write_state_record(library, j2=3, index=1, slug="3_2p-T5_2-n1", lineage="legacy")
         _write_state_record(library, j2=5, index=1, slug="5_2p-T5_2-n1")
+        _write_state_record(
+            library, j2=1, index=1, slug="1_2m-T5_2-n1", lineage="legacy", parity="-"
+        )
 
         frame, scan = build_catalog(library)
         assert set(frame["observable"]) == {"Eabs", "Ethr"}
@@ -2165,6 +2188,7 @@ class TestExtrapolationB:
         assert 'href="extrapolation-b.html"' in index
         catalogue = (library / "site" / "extrapolation-b.html").read_text(encoding="utf-8")
         assert 'class="exb-row' in catalogue
+        assert catalogue.count('class="exb-row') == 3
         assert "16 Dec 2026" in catalogue
         assert "-112.349" in catalogue
         assert "[2, 6]" in catalogue
@@ -2173,6 +2197,9 @@ class TestExtrapolationB:
         assert 'data-tex="E_{\\mathrm{abs}}"' in catalogue
         assert 'class="unit">(MeV)</span>' in catalogue
         assert " · [" not in catalogue  # selected ħΩ only in the table
+        assert 'data-sort="text"' in catalogue
+        assert 'data-sort="number"' in catalogue
+        assert 'aria-label="Training-code path"' not in catalogue
         detail_name = "17C__3_2p-T5_2-n1__modern__2026-12-16_09-00-00.html"
         assert f"results/{detail_name}" in catalogue
         detail = (library / "site" / "results" / detail_name).read_text(encoding="utf-8")
@@ -2183,6 +2210,10 @@ class TestExtrapolationB:
         assert "Curve CSV</a></li>" in detail
         assert "extrapolation_b_Eabs.jpg" in detail
         assert "extrapolation-b.html" in detail
+        assert "plots-single" in detail
+        assert "17C_Dj16_poz_upd.xlsx" in detail
+        assert "original calculation file" in detail
+        assert 'aria-label="Training-code path"' not in detail
 
         build_explorer(library, frame)
         text = (library / "explorer" / "catalog.js").read_text(encoding="utf-8")
@@ -2192,7 +2223,9 @@ class TestExtrapolationB:
         assert {item["state_slug"] for item in payload["state_extrapolations"]} == {
             "3_2p-T5_2-n1",
             "5_2p-T5_2-n1",
+            "1_2m-T5_2-n1",
         }
+        assert len(payload["state_extrapolations"]) == 3
         first = payload["state_extrapolations"][0]
         assert first["run_date_label"] == "16 Dec 2026"
         assert first["value_label"] == "-112.349"
@@ -2208,6 +2241,9 @@ class TestExtrapolationB:
         assert 'data-nview="exb"' not in explorer_js
         assert 'data-lib="exb"' in (library / "explorer.html").read_text(encoding="utf-8")
         assert "exbCatalogueRoute" in explorer_js
+        assert "data-exb-sort" in explorer_js
+        assert "data-exb-lib" not in explorer_js
+        assert "library_files" in explorer_js
         assert "eInfTex" in explorer_js and "eAbsObs" in explorer_js
         assert "E_{\\\\infty}" in explorer_js
         assert "E_{\\\\mathrm{abs}}" in explorer_js
@@ -2228,7 +2264,7 @@ class TestExtrapolationB:
         ]
         assert sorted(medians) == pytest.approx([1.5, 4.25])
         extra = book["Extrapolation B"]
-        assert extra.max_row == 3
+        assert extra.max_row == 4
         assert {extra.cell(row, 2).value for row in range(2, 4)}
         energies = [extra.cell(row, 5).value for row in range(2, 4)]
         assert energies == pytest.approx([_EXB_BLOCK["quoted_E_inf"], _EXB_BLOCK["quoted_E_inf"]])

@@ -20,7 +20,10 @@ from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
-from results_library.state_extrapolations import load_state_extrapolations
+from results_library.state_extrapolations import (
+    load_state_extrapolations,
+    unique_state_extrapolations,
+)
 from results_schema.labels import axis_unicode
 from results_schema.nuclides import nucleus_sort_key
 
@@ -229,7 +232,7 @@ def _write_state_extrapolations(
     workbook, library_root: Path, used_names: set[str], Font, Alignment, get_column_letter
 ) -> None:
     """One sheet of state records. They are not rows of a result sheet."""
-    records = load_state_extrapolations(library_root)
+    records = unique_state_extrapolations(load_state_extrapolations(library_root))
     if not records:
         return
     sheet = workbook.create_sheet(_safe_sheet_name("Extrapolation B", used_names))
