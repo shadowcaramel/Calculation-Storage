@@ -46,6 +46,7 @@ from results_schema.models import (  # noqa: E402
     Provenance,
     Reference,
     ResultRecord,
+    SelectedHomega,
     StateRecord,
     StoredFile,
     Subject,
@@ -789,7 +790,7 @@ class TestLatex:
         assert "Erel" in csv_text
         assert "Potential" in tex
         assert "$N_{\\max}$" in tex
-        assert "$\\hbar\\Omega$" in tex
+        assert "$\\hbar\\Omega$ filter" in tex
 
     def test_latex_escapes_plain_text_but_not_math(self):
         rows = [{"observable": "A_b", "state_latex": "$(2^{+})$", "value_latex": "1"}]
@@ -816,6 +817,11 @@ class TestSite:
         assert 'id="hide-probing" checked' in index
         assert "Copy LaTeX" in index
         assert "Copy TSV" in index
+        assert "\u0127\u03a9 filter" in index or "filter" in index
+        tex_export = (site / "exports" / "all.tex").read_text(encoding="utf-8")
+        csv_export = (site / "exports" / "all.csv").read_text(encoding="utf-8")
+        assert "$\\hbar\\Omega$ filter" in tex_export
+        assert "hOmega filter" in csv_export
         assert (site / "assets" / "app.js").exists()
         assert (site / "exports" / "all.tex").exists()
         assert (site / "exports" / "all.csv").exists()
@@ -855,6 +861,9 @@ class TestSite:
         assert "Data selection" in html
         assert "[2, 6]" in html
         assert "[13, 40]" in html
+        assert "\u0127\u03a9 filter" in html
+        assert "\u0127\u03a9 data" in html
+        assert "not stored" in html
         assert "Minimum filter" not in html
         assert (library / "legacy.html").exists()
         assert (site / "legacy.html").exists()
@@ -1102,6 +1111,61 @@ class TestSite:
         assert ">On</td>" in _page(by_stamp["eabs-on"])
 
         assert bool(by_stamp["snapshot-on"]["minimum_filter_enabled"]) is True
+
+    def test_detail_page_separates_filter_and_data_homega(self, tmp_path):
+        pytest.importorskip("jinja2")
+        from results_library.views.site import build_site
+        from results_schema.models import SelectedHomega
+
+        library = tmp_path / "homega-ranges"
+        library.mkdir()
+        stored = _he6_record(
+            "2026-08-18_data_range",
+            selected_homega=SelectedHomega(min=17.0, max=40.0),
+            variant=Variant(
+                selection_set="final",
+                bounds={"Nmax": [2, 6], "hOmega": [10, 40]},
+                potential="Daejeon16",
+            ),
+        )
+        legacy = _he6_record("2026-08-18_legacy_range")
+        _place(library, stored)
+        _place(library, legacy)
+        frame, _ = build_catalog(library)
+        site = build_site(library, frame)
+
+        stored_row = frame[frame["run_stamp"] == "2026-08-18_data_range"].iloc[0]
+        stored_html = (
+            site / "results" / (stored_row["id"].replace("/", "__") + ".html")
+        ).read_text(encoding="utf-8")
+        selection = stored_html.split("Data selection", 1)[1].split("<h2>Value</h2>", 1)[0]
+        assert "\u0127\u03a9 filter" not in selection
+        assert "\u0127\u03a9 data" not in selection
+        assert 'class="homega-ranges"' in selection
+        assert ">17<" in selection
+        assert ">10<" in selection
+        assert ">40<" in selection
+        assert ">data<" in selection
+        assert ">filter<" in selection
+        value = stored_html.split("<h2>Value</h2>", 1)[1]
+        assert "\u0127\u03a9 filter" in value
+        assert "\u0127\u03a9 data" in value
+        assert "[10, 40]" in value
+        assert "[17, 40]" in value
+
+        legacy_row = frame[frame["run_stamp"] == "2026-08-18_legacy_range"].iloc[0]
+        legacy_html = (
+            site / "results" / (legacy_row["id"].replace("/", "__") + ".html")
+        ).read_text(encoding="utf-8")
+        legacy_selection = legacy_html.split("Data selection", 1)[1].split("<h2>Value</h2>", 1)[0]
+        assert 'class="homega-ranges"' in legacy_selection
+        assert "data range not stored" in legacy_selection
+        assert ">, MeV<" in legacy_selection
+        legacy_value = legacy_html.split("<h2>Value</h2>", 1)[1]
+        assert "\u0127\u03a9 filter" in legacy_value
+        assert "[13, 40]" in legacy_value
+        data_row = legacy_value.split("\u0127\u03a9 data", 1)[1]
+        assert "not stored" in data_row.split("</tr>", 1)[0]
 
     def test_schedule_arms_are_labelled_and_kept_apart(self, tmp_path):
         pytest.importorskip("jinja2")
@@ -1491,6 +1555,7 @@ class TestExcel:
         assert he6.cell(row=1, column=1).value == "Date"
         assert he6.cell(row=2, column=4).value == "Daejeon16"
         assert he6.cell(row=1, column=5).value == "LR schedule"
+        assert he6.cell(row=1, column=12).value == "\u0127\u03a9 filter [min, max]"
         assert he6.cell(row=2, column=11).value == "[2, 6]"
         assert he6.cell(row=2, column=12).value == "[13, 40]"
         assert he6.cell(row=2, column=14).value == "working"

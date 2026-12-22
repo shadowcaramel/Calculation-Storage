@@ -496,6 +496,20 @@ def flatten_record(
     )
     row["nmax_range"] = _bounds_range(row, "Nmax")
     row["homega_range"] = _bounds_range(row, "hOmega")
+    selected = record.get("selected_homega") or {}
+    if isinstance(selected, dict):
+        row["selected_homega_min"] = selected.get("min")
+        row["selected_homega_max"] = selected.get("max")
+    else:
+        row["selected_homega_min"] = None
+        row["selected_homega_max"] = None
+    if row["selected_homega_min"] is None and row["selected_homega_max"] is None:
+        row["homega_data_range"] = None
+    else:
+        row["homega_data_range"] = (
+            f"[{_format_bound(row['selected_homega_min'])}, "
+            f"{_format_bound(row['selected_homega_max'])}]"
+        )
     snapshot = _read_snapshot(scanned.bundle_dir)
     minimum_filter = _minimum_filter_from_snapshot(snapshot)
     if row["lineage"] == "legacy":

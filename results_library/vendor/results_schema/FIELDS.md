@@ -49,6 +49,7 @@ layout by ``v1->v2``, then follows the same in-memory step to version 3.
 | `artifacts` | 1 | | table | Artifact key to filename, relative to the bundle directory. |
 | `column_labels` | 1 | | table | Display forms for input columns and observables, copied from `[postprocessing.prediction_plots.labels]` at capture. Each entry has `display`, `unicode`, optional `latex` and `unit`. Views use these so HTML shows `ħΩ` rather than `hOmega`. Older records lack this table; the catalog then applies the schema defaults. |
 | `extrapolation_b` | 3 | | table | Optional companion on an absolute-energy `result.json` when Extrapolation B ran for that capture. Same object as the state supplement below. It does not replace `computed.median`, `uncertainty_method`, or `variant.selection_set`. Absent when B did not run, and never written onto a threshold, excitation energy, relative energy, or radius bundle. |
+| `selected_homega` | 3 | | table | Overall ħΩ interval of the rows kept for training. See below. Absent on older records; readers must not treat `variant.bounds.hOmega` as this range. |
 
 ## `subject`
 
@@ -171,6 +172,29 @@ This block is not part of `variant`, so it does not change `variant_hash` or
 `ensemble_id` and `pipeline_mode = multi_output` as independent calculations:
 they are columns of one network. A `single` or `multi_configuration` record
 is one output of its own network.
+
+## `selected_homega`
+
+Optional. Written for `single`, `multi_output`, and `multi_configuration`
+captures when the run directory still holds the selection table. Not part of
+`variant`, so it does not change `variant_hash` or `cohort_hash`. Joint
+outputs of one `multi_output` network share the same interval. Each ensemble
+of a `multi_configuration` run stores the interval of its own selected table.
+
+The interval is one pair: the minimum and maximum `hOmega` over every
+selected row, across all Nmax. Per-Nmax windows are not stored.
+
+| Field | Since | Retired | Type | Meaning |
+| --- | --- | --- | --- | --- |
+| `min` | 3 | | float | Lowest selected ħΩ, in MeV. |
+| `max` | 3 | | float | Highest selected ħΩ, in MeV. |
+
+Measured from `selected_data.parquet` after bounds and the minimum filter,
+before interpolation. When data selection is off that file is absent, and
+the writer uses the unscaled train and validation tables instead.
+`variant.bounds.hOmega` remains the config filter. When bounds selection is
+enabled, the stored interval must lie inside that filter (one-sided or
+missing bounds leave that side open; a tolerance of `1e-6` MeV is allowed).
 
 ## `provenance`
 

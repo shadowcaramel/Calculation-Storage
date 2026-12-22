@@ -425,6 +425,13 @@ tr.exb-first td { border-top: 2px solid var(--rule); }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; overflow-wrap: anywhere; }
 .kv dd .hint { display: block; }
+.homega-ranges { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; margin: 0; max-width: 100%; }
+.homega-ranges-svg { display: block; flex: 0 0 auto; width: 220px; height: 44px; overflow: visible; color: var(--ink); }
+.homega-keys { display: inline-flex; flex-direction: column; font: 700 12px/1.1 var(--display); }
+.homega-unit { color: var(--muted); font-size: 12px; }
+.homega-key-data { color: var(--red); }
+.homega-key-filter { color: var(--blue); }
+.homega-missing { flex-basis: 100%; color: var(--muted); font-size: 12px; line-height: 1.2; }
 .sec { margin-top: 22px; display: flex; flex-direction: column; gap: 8px; }
 .sec > .eyebrow { border-bottom: 2px solid var(--rule); padding-bottom: 6px; color: var(--ink); }
 .thumbs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -527,6 +534,10 @@ table.grid td.linked.sel button { background: var(--acc); color: var(--on-acc); 
   .famrow, .paperrow { grid-template-columns: minmax(0, 1fr); }
   .run { grid-template-columns: 90px 48px minmax(0, 1fr); }
   .run .c { display: none; }
+}
+@media (max-width: 480px) {
+  .insp .kv { grid-template-columns: minmax(0, 1fr); gap: 2px 0; }
+  .insp .kv dd { margin: 0 0 8px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 

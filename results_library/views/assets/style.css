@@ -824,6 +824,55 @@ table.detail th {
 }
 table.detail td { font-variant-numeric: tabular-nums; }
 
+.homega-ranges {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.45rem;
+  margin: 0;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.homega-ranges-svg {
+  display: block;
+  flex: 0 0 auto;
+  width: 220px;
+  height: 44px;
+  overflow: visible;
+  color: var(--ink);
+}
+.homega-missing {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.homega-keys {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0;
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.1;
+}
+.homega-unit {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.homega-key-data { color: #b91c1c; }
+.homega-key-filter { color: #4a63d8; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .homega-key-data { color: #ef8a7a; }
+  :root:not([data-theme="light"]) .homega-key-filter { color: #8ea2ff; }
+  :root:not([data-theme="light"]) .homega-ranges-svg .homega-data { fill: #ef8a7a; }
+  :root:not([data-theme="light"]) .homega-ranges-svg .homega-filter { fill: #8ea2ff; }
+}
+:root[data-theme="dark"] .homega-key-data { color: #ef8a7a; }
+:root[data-theme="dark"] .homega-key-filter { color: #8ea2ff; }
+:root[data-theme="dark"] .homega-ranges-svg .homega-data { fill: #ef8a7a; }
+:root[data-theme="dark"] .homega-ranges-svg .homega-filter { fill: #8ea2ff; }
+
 /* Typeset math (KaTeX). Letters and ordinary symbols use the same Inter
    stack as the page; KaTeX's Computer Modern would otherwise read as a
    second, serif typeface. Stretchy delimiters and specialty alphabets
@@ -1091,6 +1140,8 @@ code {
   h1 { font-size: var(--fs-lg); }
   .table-block { padding: var(--sp-3); }
   thead th { top: 0; }
+  .homega-ranges { flex-wrap: wrap; }
+  .homega-ranges-svg { width: 220px; height: 44px; }
 }
 
 /* Hover only when the pointer can hover. Touch fakes :hover and leaves it stuck. */

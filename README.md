@@ -218,7 +218,9 @@ The main table's Date column is the calculation day (`25 Aug 2026`), taken from
 the run stamp. Rows sort newest-first, using the hidden time of day as a
 tie-breaker. Nucleus chips follow the periodic table: proton number, then mass
 number (`⁶He` before `¹⁷C`). A name with no mass number sorts before that
-element's isotopes. Nmax and ħΩ are the **training windows** `[min, max]`.
+element's isotopes. On the index, Nmax is the config window and ħΩ is the
+**filter range** `[min, max]`. The detail page lists the ħΩ config filter and,
+when the bundle stores it, the ħΩ range of the points kept for training.
 `Nmax_final` (the readout) stays on the detail page, which also shows whether
 the ħΩ-of-energy-minimum filter was on.
 
@@ -362,7 +364,7 @@ The asymmetric-uncertainty form is assembled for you:
 ```latex
 \begin{tabular}{lllcccc}
 \toprule
-State & Observable & Potential & Value & $N_{\mathrm{models}}$ & $N_{\max}$ & $\hbar\Omega$ \\
+State & Observable & Potential & Value & $N_{\mathrm{models}}$ & $N_{\max}$ & $\hbar\Omega$ filter \\
 \midrule
 $(5/2^{+},\ T{=}5/2)$ & Erel & Daejeon16 & $2.639^{+0.002}_{-0.002}$ & 744 & [2, 6] & [13, 40] \\
 \bottomrule

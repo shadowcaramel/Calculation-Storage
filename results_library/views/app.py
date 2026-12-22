@@ -32,6 +32,7 @@ from results_library.state_extrapolations import (
     unique_state_extrapolations,
 )
 from results_library.views.latex import latex_table, tsv_table
+from results_library.views.homega_graphic import homega_range_svg
 from results_library.views.site import (
     _IMAGE_SUFFIXES,
     _PROVENANCE_FIELDS,
@@ -39,6 +40,7 @@ from results_library.views.site import (
     _clean,
     _cohort_key,
     _data_selection_rows,
+    _homega_detail_rows,
     _extract_is_distinct_dump,
     _format_number,
     _library_files,
@@ -213,8 +215,14 @@ def _hints() -> Dict[str, str]:
     hints = {label: hint for _key, label, _latex, hint in _stat_fields() if hint}
     labels = dict(_PROVENANCE_FIELDS)
     hints.update({labels[key]: hint for key, hint in _PROVENANCE_HINTS.items() if key in labels})
-    sample = {"nmax_range": "x", "homega_range": "x", "minimum_filter_enabled": True}
+    sample = {
+        "nmax_range": "x",
+        "homega_range": "x",
+        "homega_data_range": "x",
+        "minimum_filter_enabled": True,
+    }
     hints.update({label: hint for label, _latex, _value, hint in _data_selection_rows(sample) if hint})
+    hints.update({label: hint for label, _latex, _value, hint in _homega_detail_rows(sample) if hint})
     return hints
 
 
@@ -321,7 +329,16 @@ def export_row(
         for key, label, _latex, _hint in _stat_fields()
         if _clean(row.get(key)) is not None
     ]
+    out["stats"].extend(
+        [label, value] for label, _latex, value, _hint in _homega_detail_rows(row)
+    )
     out["selection"] = [[label, value] for label, _latex, value, _hint in _data_selection_rows(row)]
+    out["homega_graphic"] = homega_range_svg(
+        row,
+        data_fill="#d52b1e",
+        filter_fill="#1f4fa0",
+        ink="currentColor",
+    )
     out["provenance"] = _provenance(row)
     out["latex"] = latex_table([row])
     out["tsv"] = tsv_table([row])

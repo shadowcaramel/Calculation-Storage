@@ -167,6 +167,8 @@ class TestDataFile:
         # Nmax and ħΩ are typeset like the classic site: N_{\max}, \hbar\Omega.
         assert data["axes"]["Nmax"]["latex"] == "N_{\\max}"
         assert data["axes"]["hOmega"]["latex"] == "\\hbar\\Omega"
+        explorer_js = (library / EXPLORER_DIRNAME / "explorer.js").read_text(encoding="utf-8")
+        assert 'hwTex() + " filter"' in explorer_js
         assert data["label_tex"][data["axes"]["Nmax"]["label"]] == "N_{\\max}"
 
         he6 = [r for r in data["rows"] if r["nucleus"] == "6He"]
@@ -177,6 +179,13 @@ class TestDataFile:
         assert len(heads) == 1 and heads[0]["status"] == "working"
         assert heads[0]["tags"] == ["scan"]
         assert heads[0]["nmax"] == [2, 6] and heads[0]["homega"] == [13, 40]
+        selection_labels = [item[0] for item in heads[0]["selection"]]
+        assert data["axes"]["hOmega"]["label"] in selection_labels
+        assert not any(label.endswith(" filter") for label in selection_labels)
+        stat_labels = [item[0] for item in heads[0]["stats"]]
+        assert any(label.endswith(" filter") for label in stat_labels)
+        assert any(item[0].endswith(" data") and item[1] == "not stored" for item in heads[0]["stats"])
+        assert heads[0]["homega_graphic"]
         assert heads[0]["latex"].startswith("\\begin{tabular}")
         assert heads[0]["observable"] == "Erel"
         assert heads[0]["level"] == {"J2": 0, "parity": "+", "T2": 2, "n": 2}
