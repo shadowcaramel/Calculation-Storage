@@ -43,7 +43,7 @@
   <table class="detail">
     <tbody>
       {% for label, label_latex, value, hint in data_selection %}
-      <tr><th>{{ tex(label_latex, label) }}{{ help_tip(hint) }}</th><td>{{ value }}</td></tr>
+      <tr{% if homega_graphic and label == hw_label %} class="homega-row"{% endif %}><th>{{ tex(label_latex, label) }}{{ help_tip(hint) }}</th><td>{% if homega_graphic and label == hw_label %}{{ homega_graphic | safe }}{% else %}{{ value }}{% endif %}</td></tr>
       {% endfor %}
     </tbody>
   </table>

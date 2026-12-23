@@ -1038,7 +1038,7 @@
     var shown = sets.filter(function (s) { return rows.some(function (r) { return r.selection_set === s; }); });
     var showPot = f.potentials.length > 1;
     var showLr = uniq(f.rows.map(function (r) { return r.lr_schedule_label; })).length > 1;
-    o += '<div class="panel"><div class="panel-h"><h2>Ensembles</h2><span class="hint">One row per trained ensemble, one column per selection set: ' + rows.length + " results in " + ens.length + ' rows. The value underlined in yellow is the family headline. Click a column heading to sort.</span></div><div class="tablewrap"><table class="pivot"><thead><tr>' + sortTh("date", "Run") + sortTh("nmax", nmaxTex()) + sortTh("homega", hwTex()) + (showPot ? "<th>Potential</th>" : "") + (showLr ? "<th>LR schedule</th>" : "");
+    o += '<div class="panel"><div class="panel-h"><h2>Ensembles</h2><span class="hint">One row per trained ensemble, one column per selection set: ' + rows.length + " results in " + ens.length + ' rows. The value underlined in yellow is the family headline. Click a column heading to sort.</span></div><div class="tablewrap"><table class="pivot"><thead><tr>' + sortTh("date", "Run") + sortTh("nmax", nmaxTex()) + sortTh("homega", hwTex() + " filter") + (showPot ? "<th>Potential</th>" : "") + (showLr ? "<th>LR schedule</th>" : "");
     o += shown.map(function (s) { return sortTh("set:" + s, glyph(sets.indexOf(s)) + esc(s)); }).join("") + "<th>Used in</th></tr></thead><tbody>";
     ens.forEach(function (g) {
       var r0 = g[0], used = [];
@@ -1288,7 +1288,11 @@
     o += '<div class="btnrow" style="margin-top:14px">' + (state.lib === "papers" ? '<a class="btn primary" href="' + route(r.lineage, "r", r.id) + '">Open family</a>' : "") + '<button type="button" class="btn" data-copy="latex">Copy LaTeX</button><button type="button" class="btn" data-copy="tsv">Copy TSV</button><button type="button" class="btn" data-copy="annotation">Copy annotation</button></div>';
 
     o += '<div class="sec"><dl class="kv"><dt>Run</dt><dd class="num">' + esc(r.run_date_label) + "</dd><dt>Selection set</dt><dd>" + esc(r.selection_set) + "</dd>" + (r.potential ? "<dt>Potential</dt><dd>" + esc(r.potential) + "</dd>" : "") + (r.lr_schedule_detail || r.lr_schedule_label ? "<dt>LR schedule</dt><dd>" + esc(r.lr_schedule_detail || r.lr_schedule_label) + '<span class="hint">Not part of the variant hash, so runs that differ only here share it.</span></dd>' : "");
-    r.selection.forEach(function (item) { o += "<dt>" + labelTex(item[0]) + '</dt><dd class="num">' + esc(item[1]) + hint(item[0]) + "</dd>"; });
+    r.selection.forEach(function (item) {
+      var isHw = r.homega_graphic && item[0] === AXES.hOmega.label;
+      var value = isHw ? r.homega_graphic : esc(item[1]);
+      o += "<dt" + (isHw ? ' class="homega-label"' : "") + ">" + labelTex(item[0]) + '</dt><dd class="num' + (isHw ? " homega-value" : "") + '">' + value + hint(item[0]) + "</dd>";
+    });
     if (r.papers.length) o += "<dt>Published in</dt><dd><span class=\"chips\">" + r.papers.map(paperChip).join("") + "</span></dd>";
     o += "</dl></div>";
 
@@ -1588,7 +1592,7 @@
     var r = BY_ID[p.getAttribute("data-id")];
     if (tipFor !== r.id) {
       tipFor = r.id;
-      tip.innerHTML = '<b class="v">' + valTex(r) + "</b><br>" + esc(r.selection_set) + "<br>" + nmaxTex() + " " + win(r.nmax) + " · " + hwTex() + " " + win(r.homega) + (r.lr_schedule_label ? "<br>" + esc(r.lr_schedule_label) : "") + "<br>" + esc(r.run_date_label) + " · " + esc(r.status);
+      tip.innerHTML = '<b class="v">' + valTex(r) + "</b><br>" + esc(r.selection_set) + "<br>" + nmaxTex() + " " + win(r.nmax) + " · " + hwTex() + " filter " + win(r.homega) + (r.lr_schedule_label ? "<br>" + esc(r.lr_schedule_label) : "") + "<br>" + esc(r.run_date_label) + " · " + esc(r.status);
       typeset(tip);
     }
     tip.hidden = false;

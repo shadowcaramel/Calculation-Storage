@@ -45,7 +45,7 @@ _COLUMNS: tuple[tuple[str, str], ...] = (
     ("Q3 - median", "err_high"),
     ("N models", "N_models"),
     (f"{axis_unicode('Nmax')} [min, max]", "nmax_range"),
-    (f"{axis_unicode('hOmega')} [min, max]", "homega_range"),
+    (f"{axis_unicode('hOmega')} filter [min, max]", "homega_range"),
     (f"{axis_unicode('Nmax')} final", "Nmax_final"),
     ("Status", "status"),
     ("Lineage", "lineage"),

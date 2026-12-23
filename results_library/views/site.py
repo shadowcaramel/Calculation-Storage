@@ -23,6 +23,7 @@ import pandas as pd
 
 from results_library.annotations import STATUSES
 from results_library.catalog import LIST_SEPARATOR
+from results_library.views.homega_graphic import homega_range_svg
 from results_library.state_extrapolations import (
     attach_source_files,
     load_state_extrapolations,
@@ -411,7 +412,6 @@ def _data_selection_rows(
     nmax = axis_unicode("Nmax")
     hw = axis_unicode("hOmega")
     nmax_tex = axis_latex("Nmax", wrap=False)
-    hw_tex = axis_latex("hOmega", wrap=False)
     rows: List[tuple[str, Optional[str], str, Optional[str]]] = []
     if row.get("nmax_range"):
         rows.append(
@@ -422,13 +422,16 @@ def _data_selection_rows(
                 "Training-data window, same as the Nmax column on the index.",
             )
         )
-    if row.get("homega_range"):
+    data_range = _clean(row.get("homega_data_range"))
+    if row.get("homega_range") or data_range:
         rows.append(
             (
                 hw,
-                hw_tex,
-                str(row["homega_range"]),
-                "Training-data window for ħΩ.",
+                axis_latex("hOmega", wrap=False),
+                "",
+                "Downward marks are the ħΩ range of the points kept for training. "
+                "Upward marks are the config filter. The line is the union of "
+                "those ranges.",
             )
         )
     if _clean(row.get("minimum_filter_enabled")) is not None:
@@ -440,6 +443,39 @@ def _data_selection_rows(
                 _MINIMUM_FILTER_HINT,
             )
         )
+    return rows
+
+
+def _homega_detail_rows(
+    row: Mapping[str, Any],
+) -> List[tuple[str, Optional[str], str, Optional[str]]]:
+    """Text forms of the ħΩ filter and data ranges, for the detail section."""
+    from results_schema.labels import axis_latex, axis_unicode
+
+    hw = axis_unicode("hOmega")
+    rows: List[tuple[str, Optional[str], str, Optional[str]]] = []
+    data_range = _clean(row.get("homega_data_range"))
+    if not row.get("homega_range") and not data_range:
+        return rows
+    rows.append(
+        (
+            f"{hw} filter",
+            None,
+            str(row["homega_range"]) if row.get("homega_range") else "not stored",
+            "Config filter from the run's ħΩ bounds. This is the allowed "
+            "window, not necessarily the range of the points kept for training.",
+        )
+    )
+    rows.append(
+        (
+            f"{hw} data",
+            None,
+            str(data_range) if data_range else "not stored",
+            "Lowest and highest ħΩ among the points kept for training, "
+            "across every Nmax, after bounds and the minimum filter. "
+            "Older results do not store this range.",
+        )
+    )
     return rows
 
 
@@ -1246,7 +1282,9 @@ class SiteBuilder:
                 for key, label, latex, hint in _stat_fields()
                 if row.get(key) is not None
             ]
+            stats.extend(_homega_detail_rows(row))
             data_selection = _data_selection_rows(row)
+            homega_graphic = homega_range_svg(row)
             training = _training_rows(row)
             provenance = []
             for key, label in _PROVENANCE_FIELDS:
@@ -1298,6 +1336,7 @@ class SiteBuilder:
                 artifacts=artifacts,
                 stats=stats,
                 data_selection=data_selection,
+                homega_graphic=homega_graphic,
                 training=training,
                 provenance=provenance,
                 siblings=sibling_rows if len(sibling_rows) > 1 else [],

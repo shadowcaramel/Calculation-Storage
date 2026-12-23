@@ -824,6 +824,70 @@ table.detail th {
 }
 table.detail td { font-variant-numeric: tabular-nums; }
 
+.homega-ranges {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.45rem;
+  margin: 0;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.homega-ranges-svg {
+  display: block;
+  flex: 0 0 auto;
+  width: 220px;
+  height: 44px;
+  overflow: visible;
+  color: var(--ink);
+}
+.homega-missing {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.homega-keys {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0;
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.1;
+}
+.homega-unit {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+/* Data uses the accent; the filter uses a neutral. Light theme separates
+   the accent from --ink-2; dark theme separates it from --muted. Text
+   uses --accent-ink, which reads more clearly than --accent. */
+:root {
+  --homega-data: var(--accent);
+  --homega-data-text: var(--accent-ink);
+  --homega-filter: var(--ink-2);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --homega-filter: var(--muted);
+  }
+}
+:root[data-theme="dark"] {
+  --homega-filter: var(--muted);
+}
+.homega-ranges-svg .homega-data { color: var(--homega-data); }
+.homega-key-data,
+.homega-ranges-svg text.homega-data { color: var(--homega-data-text); }
+.homega-key-filter,
+.homega-ranges-svg .homega-filter { color: var(--homega-filter); }
+/* The interval line sits 22 px below the top of the 44 px graphic, plus
+   the cell padding. Nudge only this label so its text centre meets that
+   line; neighbouring rows keep the table's top alignment. */
+table.detail tr.homega-row > th {
+  padding-top: calc(var(--sp-3) + 10.4px);
+}
+
 /* Typeset math (KaTeX). Letters and ordinary symbols use the same Inter
    stack as the page; KaTeX's Computer Modern would otherwise read as a
    second, serif typeface. Stretchy delimiters and specialty alphabets
@@ -1091,6 +1155,8 @@ code {
   h1 { font-size: var(--fs-lg); }
   .table-block { padding: var(--sp-3); }
   thead th { top: 0; }
+  .homega-ranges { flex-wrap: wrap; }
+  .homega-ranges-svg { width: 220px; height: 44px; }
 }
 
 /* Hover only when the pointer can hover. Touch fakes :hover and leaves it stuck. */

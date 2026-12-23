@@ -29,7 +29,7 @@ COLUMN_HEADERS: dict[str, tuple[str, str]] = {
     "N_models": ("$N_{\\mathrm{models}}$", "N_models"),
     "Nmax_final": ("$N_{\\max}^{u}$", "Nmax_final"),
     "nmax_range": ("$N_{\\max}$", "Nmax"),
-    "homega_range": ("$\\hbar\\Omega$", "hOmega"),
+    "homega_range": ("$\\hbar\\Omega$ filter", "hOmega filter"),
     "potential": ("Potential", "Potential"),
     "units": ("Units", "Units"),
     "status": ("Status", "Status"),

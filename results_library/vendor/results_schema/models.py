@@ -408,6 +408,19 @@ class EnsembleInfo(_Base):
     sibling_ensembles: List[SiblingEnsemble] = Field(default_factory=list)
 
 
+class SelectedHomega(_Base):
+    """Overall ħΩ interval of the rows kept for training.
+
+    ``min`` and ``max`` are the extrema of ``hOmega`` over the union of
+    selected points at every Nmax, after bounds and the minimum filter.
+    Not on :class:`Variant`, so it does not change hashes. Older records
+    omit the block.
+    """
+
+    min: float
+    max: float
+
+
 # ---------------------------------------------------------------------------
 # The record
 # ---------------------------------------------------------------------------
@@ -428,6 +441,7 @@ class ResultRecord(_Base):
     lineage: Lineage = "modern"
     training: Optional[Training] = None
     ensemble: Optional[EnsembleInfo] = None
+    selected_homega: Optional[SelectedHomega] = None
     available: List[str] = Field(default_factory=list)
     artifacts: Dict[str, str] = Field(default_factory=dict)
     column_labels: Dict[str, Dict[str, Any]] = Field(default_factory=dict)
@@ -472,6 +486,7 @@ class ResultRecord(_Base):
         selection_stamp: Optional[str] = None,
         training: Optional[Training] = None,
         ensemble: Optional[EnsembleInfo] = None,
+        selected_homega: Optional[SelectedHomega] = None,
     ) -> "ResultRecord":
         """Assemble a record, deriving ``id`` and ``family`` from the identity."""
         path_slug = observable_path_slug or observable.slug
@@ -500,6 +515,7 @@ class ResultRecord(_Base):
             lineage=normalize_lineage(lineage),  # type: ignore[arg-type]
             training=training,
             ensemble=ensemble,
+            selected_homega=selected_homega,
             available=list(available or []),
             artifacts=dict(artifacts or {}),
             column_labels={
