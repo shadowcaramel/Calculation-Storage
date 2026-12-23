@@ -333,12 +333,7 @@ def export_row(
         [label, value] for label, _latex, value, _hint in _homega_detail_rows(row)
     )
     out["selection"] = [[label, value] for label, _latex, value, _hint in _data_selection_rows(row)]
-    out["homega_graphic"] = homega_range_svg(
-        row,
-        data_fill="#d52b1e",
-        filter_fill="#1f4fa0",
-        ink="currentColor",
-    )
+    out["homega_graphic"] = homega_range_svg(row)
     out["provenance"] = _provenance(row)
     out["latex"] = latex_table([row])
     out["tsv"] = tsv_table([row])

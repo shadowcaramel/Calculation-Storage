@@ -860,18 +860,23 @@ table.detail td { font-variant-numeric: tabular-nums; }
   color: var(--muted);
   font-size: 0.75rem;
 }
-.homega-key-data { color: #b91c1c; }
-.homega-key-filter { color: #4a63d8; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .homega-key-data { color: #ef8a7a; }
-  :root:not([data-theme="light"]) .homega-key-filter { color: #8ea2ff; }
-  :root:not([data-theme="light"]) .homega-ranges-svg .homega-data { fill: #ef8a7a; }
-  :root:not([data-theme="light"]) .homega-ranges-svg .homega-filter { fill: #8ea2ff; }
+/* Data is the stronger ink; the filter is the quieter secondary ink.
+   Neither reuses a status, link, or chip colour. Shape and the words
+   "data" and "filter" still tell the two ranges apart. */
+:root {
+  --homega-data: var(--ink);
+  --homega-filter: var(--ink-2);
 }
-:root[data-theme="dark"] .homega-key-data { color: #ef8a7a; }
-:root[data-theme="dark"] .homega-key-filter { color: #8ea2ff; }
-:root[data-theme="dark"] .homega-ranges-svg .homega-data { fill: #ef8a7a; }
-:root[data-theme="dark"] .homega-ranges-svg .homega-filter { fill: #8ea2ff; }
+.homega-key-data,
+.homega-ranges-svg .homega-data { color: var(--homega-data); }
+.homega-key-filter,
+.homega-ranges-svg .homega-filter { color: var(--homega-filter); }
+/* The interval line sits 22 px below the top of the 44 px graphic, plus
+   the cell padding. Nudge only this label so its text centre meets that
+   line; neighbouring rows keep the table's top alignment. */
+table.detail tr.homega-row > th {
+  padding-top: calc(var(--sp-3) + 10.4px);
+}
 
 /* Typeset math (KaTeX). Letters and ordinary symbols use the same Inter
    stack as the page; KaTeX's Computer Modern would otherwise read as a

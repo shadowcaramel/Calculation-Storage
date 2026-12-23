@@ -1,8 +1,9 @@
 """Compact SVG of the config ħΩ filter and the selected-data ħΩ range.
 
 The line is the union of the known endpoints: it starts at the outermost
-left triangle and ends at the outermost right one. Red downward triangles
-mark the data range; blue upward triangles mark the filter range.
+left triangle and ends at the outermost right one. Downward triangles
+mark the data range; upward triangles mark the filter range. Colour comes
+from the page stylesheet, not from this markup.
 
 The viewBox is drawn 1:1 with the CSS box so a 12 px label stays 12 px
 on the page, and the leftmost triangle sits on the left edge of that box.
@@ -158,8 +159,6 @@ def _caption(ranges: Mapping[str, Any]) -> str:
 def homega_range_svg(
     row: Mapping[str, Any],
     *,
-    data_fill: str = "#b91c1c",
-    filter_fill: str = "#4a63d8",
     ink: str = "currentColor",
 ) -> str:
     """Return a compact accessible graphic, or ``""`` when nothing can be drawn."""
@@ -204,10 +203,10 @@ def homega_range_svg(
         )
         text = format_homega(value)
         tx, anchor = _label_layout(label_x, text)
-        parts.append(f'<polygon class="homega-data" points="{points}" fill="{data_fill}"/>')
+        parts.append(f'<polygon class="homega-data" points="{points}" fill="currentColor"/>')
         parts.append(
             f'<text class="homega-data" x="{tx:.1f}" y="12.0" text-anchor="{anchor}" '
-            f'fill="{data_fill}" font-size="{FONT_PX}" font-weight="600">'
+            f'fill="currentColor" font-size="{FONT_PX}" font-weight="600">'
             f"{html.escape(text)}</text>"
         )
 
@@ -219,11 +218,11 @@ def homega_range_svg(
         text = format_homega(value)
         tx, anchor = _label_layout(label_x, text)
         parts.append(
-            f'<polygon class="homega-filter" points="{points}" fill="{filter_fill}"/>'
+            f'<polygon class="homega-filter" points="{points}" fill="currentColor"/>'
         )
         parts.append(
             f'<text class="homega-filter" x="{tx:.1f}" y="41.0" text-anchor="{anchor}" '
-            f'fill="{filter_fill}" font-size="{FONT_PX}" font-weight="600">'
+            f'fill="currentColor" font-size="{FONT_PX}" font-weight="600">'
             f"{html.escape(text)}</text>"
         )
 

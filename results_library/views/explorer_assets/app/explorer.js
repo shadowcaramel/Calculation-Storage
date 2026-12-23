@@ -1289,8 +1289,9 @@
 
     o += '<div class="sec"><dl class="kv"><dt>Run</dt><dd class="num">' + esc(r.run_date_label) + "</dd><dt>Selection set</dt><dd>" + esc(r.selection_set) + "</dd>" + (r.potential ? "<dt>Potential</dt><dd>" + esc(r.potential) + "</dd>" : "") + (r.lr_schedule_detail || r.lr_schedule_label ? "<dt>LR schedule</dt><dd>" + esc(r.lr_schedule_detail || r.lr_schedule_label) + '<span class="hint">Not part of the variant hash, so runs that differ only here share it.</span></dd>' : "");
     r.selection.forEach(function (item) {
-      var value = (r.homega_graphic && item[0] === AXES.hOmega.label) ? r.homega_graphic : esc(item[1]);
-      o += "<dt>" + labelTex(item[0]) + '</dt><dd class="num">' + value + hint(item[0]) + "</dd>";
+      var isHw = r.homega_graphic && item[0] === AXES.hOmega.label;
+      var value = isHw ? r.homega_graphic : esc(item[1]);
+      o += "<dt" + (isHw ? ' class="homega-label"' : "") + ">" + labelTex(item[0]) + '</dt><dd class="num' + (isHw ? " homega-value" : "") + '">' + value + hint(item[0]) + "</dd>";
     });
     if (r.papers.length) o += "<dt>Published in</dt><dd><span class=\"chips\">" + r.papers.map(paperChip).join("") + "</span></dd>";
     o += "</dl></div>";

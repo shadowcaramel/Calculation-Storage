@@ -429,8 +429,8 @@ def _data_selection_rows(
                 hw,
                 axis_latex("hOmega", wrap=False),
                 "",
-                "Red marks are the ħΩ range of the points kept for training. "
-                "Blue marks are the config filter. The line is the union of "
+                "Downward marks are the ħΩ range of the points kept for training. "
+                "Upward marks are the config filter. The line is the union of "
                 "those ranges.",
             )
         )

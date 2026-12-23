@@ -429,9 +429,15 @@ tr.exb-first td { border-top: 2px solid var(--rule); }
 .homega-ranges-svg { display: block; flex: 0 0 auto; width: 220px; height: 44px; overflow: visible; color: var(--ink); }
 .homega-keys { display: inline-flex; flex-direction: column; font: 700 12px/1.1 var(--display); }
 .homega-unit { color: var(--muted); font-size: 12px; }
-.homega-key-data { color: var(--red); }
-.homega-key-filter { color: var(--blue); }
+/* Data uses the primary ink; the filter uses the secondary ink. Red and
+   blue already name the Legacy and Modern libraries, so they are not
+   reused here. */
+.homega-key-data,
+.homega-ranges-svg .homega-data { color: var(--ink); fill: var(--ink); }
+.homega-key-filter,
+.homega-ranges-svg .homega-filter { color: var(--ink-2); fill: var(--ink-2); }
 .homega-missing { flex-basis: 100%; color: var(--muted); font-size: 12px; line-height: 1.2; }
+.kv dt.homega-label { padding-top: 13px; }
 .sec { margin-top: 22px; display: flex; flex-direction: column; gap: 8px; }
 .sec > .eyebrow { border-bottom: 2px solid var(--rule); padding-bottom: 6px; color: var(--ink); }
 .thumbs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
