@@ -860,15 +860,25 @@ table.detail td { font-variant-numeric: tabular-nums; }
   color: var(--muted);
   font-size: 0.75rem;
 }
-/* Data is the stronger ink; the filter is the quieter secondary ink.
-   Neither reuses a status, link, or chip colour. Shape and the words
-   "data" and "filter" still tell the two ranges apart. */
+/* Data uses the accent; the filter uses a neutral. Light theme separates
+   the accent from --ink-2; dark theme separates it from --muted. Text
+   uses --accent-ink, which reads more clearly than --accent. */
 :root {
-  --homega-data: var(--ink);
+  --homega-data: var(--accent);
+  --homega-data-text: var(--accent-ink);
   --homega-filter: var(--ink-2);
 }
-.homega-key-data,
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --homega-filter: var(--muted);
+  }
+}
+:root[data-theme="dark"] {
+  --homega-filter: var(--muted);
+}
 .homega-ranges-svg .homega-data { color: var(--homega-data); }
+.homega-key-data,
+.homega-ranges-svg text.homega-data { color: var(--homega-data-text); }
 .homega-key-filter,
 .homega-ranges-svg .homega-filter { color: var(--homega-filter); }
 /* The interval line sits 22 px below the top of the 44 px graphic, plus
