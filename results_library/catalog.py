@@ -476,6 +476,9 @@ def flatten_record(
     row["cotrained_outputs"] = LIST_SEPARATOR.join(ensemble.get("output_columns") or [])
     row["topology"] = LIST_SEPARATOR.join(str(item) for item in (ensemble.get("topology") or []))
     row["selection_combines"] = ensemble.get("selection_combines")
+    row["selection_require_all"] = LIST_SEPARATOR.join(
+        str(item) for item in (ensemble.get("selection_require_all") or [])
+    )
     row["sibling_ensembles"] = LIST_SEPARATOR.join(
         str(item.get("config_name") or item.get("ensemble_id") or "")
         for item in (ensemble.get("sibling_ensembles") or [])

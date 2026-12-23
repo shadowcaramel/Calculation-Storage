@@ -31,12 +31,13 @@
 {%- endif -%}
 {% endmacro %}
 
-{% macro selection_tab_bar(tabs, default) %}
+{% macro selection_tab_bar(tabs, default, labels=None) %}
 {%- if tabs -%}
 <nav class="tabs" data-selection-tabs aria-label="Selection set">
   {% for tab in tabs %}
   <button type="button" class="tab{% if tab == default %} is-active{% endif %}"
-          data-selection-tab="{{ tab }}">{{ tab }}</button>
+          data-selection-tab="{{ tab }}"
+          title="{{ (labels or {}).get(tab, tab) }}">{{ (labels or {}).get(tab, tab) }}</button>
   {% endfor %}
 </nav>
 {%- endif -%}

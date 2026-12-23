@@ -33,6 +33,7 @@ from results_library.state_extrapolations import (
 )
 from results_library.views.latex import latex_table, tsv_table
 from results_library.views.homega_graphic import homega_range_svg
+from results_library.views.display_labels import selection_set_label
 from results_library.views.site import (
     _IMAGE_SUFFIXES,
     _PROVENANCE_FIELDS,
@@ -41,13 +42,12 @@ from results_library.views.site import (
     _cohort_key,
     _data_selection_rows,
     _homega_detail_rows,
-    _extract_is_distinct_dump,
     _format_number,
     _library_files,
     _ordered_plot_stems,
     _plot_caption,
     _plot_csv,
-    _provenance_href,
+    _provenance_table,
     _split_joined,
     _stat_fields,
     _strip_dollars,
@@ -88,7 +88,7 @@ _OTHER_ORDER = ("B(E2)", "|Qp|", "|Qn|", "Mp", "Mn", "Mn/Mp", "MnQp/MpQn", "B(E2
 #: Catalog columns copied into the data file as they are.
 _ROW_FIELDS = (
     "id", "family", "nucleus", "nucleus_label", "state_slug", "state_label", "observable", "observable_label",
-    "units", "potential", "selection_set", "run_datetime", "run_date_label",
+    "units", "potential", "selection_set", "selection_set_label", "run_datetime", "run_date_label",
     "value_label", "median", "err_low", "err_high", "N_models", "status", "title",
     "note", "outcome", "reference_nucleus", "reference_convention", "subject_kind",
     "lr_schedule_label", "lr_schedule_detail",
@@ -199,13 +199,7 @@ def _files(row: Mapping[str, Any]) -> List[Dict[str, str]]:
 
 def _provenance(row: Mapping[str, Any]) -> List[List[Any]]:
     items = []
-    for key, label in _PROVENANCE_FIELDS:
-        if key == "source_file_path" and not _extract_is_distinct_dump(row):
-            continue
-        value = row.get(key)
-        if value in (None, ""):
-            continue
-        link = _provenance_href(row, key, EXPLORER_PAGE)
+    for label, value, _hint, link in _provenance_table(row, EXPLORER_PAGE):
         items.append([label, str(value), link] if link else [label, str(value)])
     return items
 
@@ -304,6 +298,7 @@ def export_row(
 ) -> Dict[str, Any]:
     """One result as the explorer reads it."""
     out: Dict[str, Any] = {key: _clean(row.get(key)) for key in _ROW_FIELDS}
+    out["selection_set_label"] = selection_set_label(row)
     for key in ("median", "err_low", "err_high", "N_models"):
         out[key] = _number(row.get(key))
     out["lineage"] = normalize_lineage(row.get("lineage"))

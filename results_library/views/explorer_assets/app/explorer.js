@@ -31,6 +31,11 @@
   var ROWS = CAT.rows;
   var BY_ID = {};
   ROWS.forEach(function (r) { BY_ID[r.id] = r; });
+  function setLabel(r) { return (r && (r.selection_set_label || r.selection_set)) || ""; }
+  function setNameLabel(rows, name) {
+    var row = (rows || []).filter(function (r) { return r.selection_set === name; })[0];
+    return row ? setLabel(row) : (name || "");
+  }
   var EXB = {};
   (CAT.state_extrapolations || []).forEach(function (s) { EXB[exbKey(s)] = s; });
   var LIBS = ["modern", "legacy"];
@@ -335,7 +340,7 @@
     return '<a class="famrow" href="' + route(state.lib, "f", f.key) + '">' +
       '<div><div class="obs">' + nucHtml(f.nucleus) + " " + obsTex(h) + (h.units ? ' <span class="hint">' + esc(units(h.units)) + "</span>" : "") + '</div><div class="meta">' + stateTex(h) + (h.reference_nucleus ? " · vs " + nucHtml(h.reference_nucleus) : "") + "</div></div>" +
       '<div class="chips">' + f.potentials.map(function (p) { return '<span class="tag">' + esc(p) + "</span>"; }).join("") + "</div>" +
-      '<div><div class="val">' + valTex(h) + '</div><div class="meta"><span class="dot st-' + h.status + '"></span> ' + esc(h.selection_set) + " · " + nmaxTex() + " " + win(h.nmax) + "</div></div>" +
+      '<div><div class="val">' + valTex(h) + '</div><div class="meta"><span class="dot st-' + h.status + '"></span> ' + esc(setLabel(h)) + " · " + nmaxTex() + " " + win(h.nmax) + "</div></div>" +
       "<div>" + strip(f) + "</div>" +
       '<div class="n">' + plural(f.rows.length, "result", "results") + "<br>" + f.ensembles + " ens.</div></a>";
   }
@@ -523,7 +528,7 @@
       { key: "col", label: "Observable", get: function (f) { return colKey(lib, f); }, show: function (v) { var c = ((CAT.matrix || {})[lib] || []).filter(function (x) { return x.key === v; })[0]; return c ? (c.latex ? tex(c.latex, c.label) : esc(c.label)) : esc(v); } },
       { key: "status", label: "Status", vals: STATUS_ORDER.filter(function (x) { return fams.some(function (f) { return f.head.status === x; }); }), get: function (f) { return f.head.status; } },
       { key: "pot", label: "Potential", get: function (f) { return f.potentials; } },
-      { key: "set", label: "Selection set", get: function (f) { return f.head.selection_set; }, mono: true,
+      { key: "set", label: "Selection set", get: function (f) { return f.head.selection_set; }, show: function (v) { return setNameLabel([].concat.apply([], fams.map(function (f) { return f.rows; })), v); }, mono: true,
         order: function (a, b) { var ia = order.indexOf(a), ib = order.indexOf(b); return ((ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib)) || String(a).localeCompare(String(b)); } },
       { key: "year", label: "Last run", get: function (f) { return String(f.latest || "").slice(0, 4) || null; } }
     ];
@@ -546,7 +551,7 @@
     var h = f.head, bits = [f.key, f.nucleus, nucInfo(f.nucleus).label, h.observable, h.observable_label, h.state_label, h.reference_nucleus];
     if (h.level) bits.push(levelText(h.level), levelText(h.level).replace(" ", ""));
     bits.push(h.reference_convention);
-    f.rows.forEach(function (r) { bits.push(r.potential, r.selection_set, r.title, r.note, r.outcome, r.status); bits.push.apply(bits, r.tags); });
+    f.rows.forEach(function (r) { bits.push(r.potential, r.selection_set, r.selection_set_label, r.title, r.note, r.outcome, r.status); bits.push.apply(bits, r.tags); });
     f.hay = bits.filter(Boolean).join(" \u0001 ").toLowerCase().replace(/[⁺]/g, "+").replace(/[⁻−]/g, "-");
     return f.hay;
   }
@@ -637,7 +642,7 @@
       '<span class="hint">' + stateHtml(h) + (h.reference_convention ? " · " + esc(h.reference_convention) : "") + "</span>" +
       '<span class="val">' + valTex(h) + (h.units ? ' <span class="hint">' + esc(units(h.units)) + "</span>" : "") + "</span>" +
       '<span class="pot">' + statusDot(h) + esc(f.potentials.join(", ")) + "</span>" +
-      '<span class="mono set">' + esc(h.selection_set) + "</span>" +
+      '<span class="mono set" title="' + esc(setLabel(h)) + '">' + esc(setLabel(h)) + "</span>" +
       '<span class="n">' + f.rows.length + "</span>" +
       '<span class="d">' + esc(last.run_date_label || "") + "</span></a>";
   }
@@ -836,7 +841,7 @@
       return ((ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib)) || String(a).localeCompare(String(b));
     });
     return [
-      { key: "selection_set", label: "Selection set", vals: sets, get: function (r) { return r.selection_set; } },
+      { key: "selection_set", label: "Selection set", vals: sets, get: function (r) { return r.selection_set; }, show: function (v) { return setNameLabel(f.rows, v); } },
       { key: "nmax_from", label: nmaxTex() + " from", vals: uniq(f.rows.map(function (r) { return r.nmax[0]; })).sort(function (a, b) { return a - b; }), get: function (r) { return r.nmax[0]; }, show: num },
       { key: "potential", label: "Potential", vals: uniq(f.rows.map(function (r) { return r.potential; })), get: function (r) { return r.potential; } },
       { key: "schedule", label: "LR schedule", vals: uniq(f.rows.map(function (r) { return r.lr_schedule_label; })), get: function (r) { return r.lr_schedule_label; } },
@@ -1013,7 +1018,7 @@
     var o = '<div class="stack"><div><div class="crumbs"><a href="' + route(state.lib) + '">' + libName(state.lib) + '</a><span>/</span><a href="' + route(state.lib, "n", f.nucleus) + '">' + label + "</a><span>/</span><span>" + obsTex(h) + "</span></div>";
     o += "<h1>" + label + " " + stateTex(h) + " " + obsTex(h) + "</h1></div>";
 
-    o += '<div class="panel"><div class="headline"><div class="bar"></div><div class="body-h"><div class="eyebrow">Headline value</div><div class="bigval" style="margin-top:10px">' + valTex(h) + "<small>" + esc(units(h.units)) + '</small></div><p class="rule" style="margin-top:10px"><span class="dot st-' + h.status + '"></span> ' + esc(h.status) + " · " + esc(h.selection_set) + " · " + nmaxTex() + " " + win(h.nmax) + (h.potential ? " · " + esc(h.potential) : "") + " · " + esc(h.run_date_label) + '</p></div><div class="act"><a class="btn primary" href="' + route(state.lib, "r", h.id) + '">Open</a></div></div>';
+    o += '<div class="panel"><div class="headline"><div class="bar"></div><div class="body-h"><div class="eyebrow">Headline value</div><div class="bigval" style="margin-top:10px">' + valTex(h) + "<small>" + esc(units(h.units)) + '</small></div><p class="rule" style="margin-top:10px"><span class="dot st-' + h.status + '"></span> ' + esc(h.status) + " · " + esc(setLabel(h)) + " · " + nmaxTex() + " " + win(h.nmax) + (h.potential ? " · " + esc(h.potential) : "") + " · " + esc(h.run_date_label) + '</p></div><div class="act"><a class="btn primary" href="' + route(state.lib, "r", h.id) + '">Open</a></div></div>';
     o += '<div class="panel-b" style="border-top:1px solid var(--hair)"><p class="rule">' + (h.pinned ? "Pinned with <code>headline = true</code> in annotations.toml." : "Picked by rule: published first, then the selection set in this order: " + CAT.headline_order.map(esc).join(" › ") + ", then the newest run. Add <code>headline = true</code> to a result in annotations.toml to pin a different one.") + "</p></div></div>";
 
     o += '<div class="panel"><div class="panel-h"><h2>Scan</h2><div class="chips"><button type="button" class="chip" data-x="nmax" aria-pressed="' + (xmode === "nmax") + '">by ' + nmaxTex() + ' window</button><button type="button" class="chip" data-x="date" aria-pressed="' + (xmode === "date") + '">by run date</button></div><span class="hint">Colour and shape are the selection set; the yellow disc marks the headline. Bars are the asymmetric uncertainty. Click a point to open it.</span></div><div class="panel-b plot">' + scanPlot(f, rows, sets, xmode) + "</div></div>";
@@ -1039,7 +1044,7 @@
     var showPot = f.potentials.length > 1;
     var showLr = uniq(f.rows.map(function (r) { return r.lr_schedule_label; })).length > 1;
     o += '<div class="panel"><div class="panel-h"><h2>Ensembles</h2><span class="hint">One row per trained ensemble, one column per selection set: ' + rows.length + " results in " + ens.length + ' rows. The value underlined in yellow is the family headline. Click a column heading to sort.</span></div><div class="tablewrap"><table class="pivot"><thead><tr>' + sortTh("date", "Run") + sortTh("nmax", nmaxTex()) + sortTh("homega", hwTex() + " filter") + (showPot ? "<th>Potential</th>" : "") + (showLr ? "<th>LR schedule</th>" : "");
-    o += shown.map(function (s) { return sortTh("set:" + s, glyph(sets.indexOf(s)) + esc(s)); }).join("") + "<th>Used in</th></tr></thead><tbody>";
+    o += shown.map(function (s) { return sortTh("set:" + s, glyph(sets.indexOf(s)) + esc(setNameLabel(rows, s))); }).join("") + "<th>Used in</th></tr></thead><tbody>";
     ens.forEach(function (g) {
       var r0 = g[0], used = [];
       g.forEach(function (r) { r.papers.forEach(function (p) { if (!used.some(function (u) { return u.id === p.id; })) used.push(p); }); });
@@ -1287,7 +1292,7 @@
     o += '<p class="rule"><span class="dot st-' + r.status + '"></span> ' + esc(r.status) + "</p>";
     o += '<div class="btnrow" style="margin-top:14px">' + (state.lib === "papers" ? '<a class="btn primary" href="' + route(r.lineage, "r", r.id) + '">Open family</a>' : "") + '<button type="button" class="btn" data-copy="latex">Copy LaTeX</button><button type="button" class="btn" data-copy="tsv">Copy TSV</button><button type="button" class="btn" data-copy="annotation">Copy annotation</button></div>';
 
-    o += '<div class="sec"><dl class="kv"><dt>Run</dt><dd class="num">' + esc(r.run_date_label) + "</dd><dt>Selection set</dt><dd>" + esc(r.selection_set) + "</dd>" + (r.potential ? "<dt>Potential</dt><dd>" + esc(r.potential) + "</dd>" : "") + (r.lr_schedule_detail || r.lr_schedule_label ? "<dt>LR schedule</dt><dd>" + esc(r.lr_schedule_detail || r.lr_schedule_label) + '<span class="hint">Not part of the variant hash, so runs that differ only here share it.</span></dd>' : "");
+    o += '<div class="sec"><dl class="kv"><dt>Run</dt><dd class="num">' + esc(r.run_date_label) + "</dd><dt>Selection set</dt><dd>" + esc(setLabel(r)) + "</dd>" + (r.potential ? "<dt>Potential</dt><dd>" + esc(r.potential) + "</dd>" : "") + (r.lr_schedule_detail || r.lr_schedule_label ? "<dt>LR schedule</dt><dd>" + esc(r.lr_schedule_detail || r.lr_schedule_label) + '<span class="hint">Not part of the variant hash, so runs that differ only here share it.</span></dd>' : "");
     r.selection.forEach(function (item) {
       var isHw = r.homega_graphic && item[0] === AXES.hOmega.label;
       var value = isHw ? r.homega_graphic : esc(item[1]);
@@ -1303,7 +1308,7 @@
       }).join("") + "</tbody></table></div>";
     }
 
-    if (siblings.length) o += '<div class="sec"><div class="eyebrow">Same ensemble, other selection sets</div><div class="chips">' + siblings.map(function (x) { return '<button type="button" class="chip" data-open="' + esc(x.id) + '">' + esc(x.selection_set) + ' <span class="c">' + valTex(x) + "</span></button>"; }).join("") + "</div></div>";
+    if (siblings.length) o += '<div class="sec"><div class="eyebrow">Same ensemble, other selection sets</div><div class="chips">' + siblings.map(function (x) { return '<button type="button" class="chip" data-open="' + esc(x.id) + '" title="' + esc(setLabel(x)) + '">' + esc(setLabel(x)) + ' <span class="c">' + valTex(x) + "</span></button>"; }).join("") + "</div></div>";
 
     if (r.plots.length) {
       o += '<div class="sec"><div class="eyebrow">Plots</div><div class="thumbs">' + r.plots.map(function (p, i) {
@@ -1592,7 +1597,7 @@
     var r = BY_ID[p.getAttribute("data-id")];
     if (tipFor !== r.id) {
       tipFor = r.id;
-      tip.innerHTML = '<b class="v">' + valTex(r) + "</b><br>" + esc(r.selection_set) + "<br>" + nmaxTex() + " " + win(r.nmax) + " · " + hwTex() + " filter " + win(r.homega) + (r.lr_schedule_label ? "<br>" + esc(r.lr_schedule_label) : "") + "<br>" + esc(r.run_date_label) + " · " + esc(r.status);
+      tip.innerHTML = '<b class="v">' + valTex(r) + "</b><br>" + esc(setLabel(r)) + "<br>" + nmaxTex() + " " + win(r.nmax) + " · " + hwTex() + " filter " + win(r.homega) + (r.lr_schedule_label ? "<br>" + esc(r.lr_schedule_label) : "") + "<br>" + esc(r.run_date_label) + " · " + esc(r.status);
       typeset(tip);
     }
     tip.hidden = false;
