@@ -214,6 +214,14 @@ filters means capturing them on purpose, for example
 `selection_sets = ["all_models", "final", "conv_Ethr"]` in `[results_library]` /
 `[postprocessing.summary]`; extra sets are not captured automatically.
 
+The detail page's "How it was produced" table spells out those sets from the
+stored selection definition: `all_models` is unfiltered; a set named after an
+output (`Eexc`, `rp`, …) is the physics cuts before the boxplot outlier filter
+and is not the accepted result; `final` is those cuts plus the outlier filter.
+Co-trained outputs and how the selection combines outputs apply only to
+`multi_output`. A `single` or `multi_configuration` run, and an older record
+with no ensemble block, shows those fields as not applicable.
+
 The main table's Date column is the calculation day (`25 Aug 2026`), taken from
 the run stamp. Rows sort newest-first, using the hidden time of day as a
 tie-breaker. Nucleus chips follow the periodic table: proton number, then mass

@@ -23,6 +23,12 @@ import pandas as pd
 
 from results_library.annotations import STATUSES
 from results_library.catalog import LIST_SEPARATOR
+from results_library.views.display_labels import (
+    provenance_display_value,
+    selection_labels_by_name,
+    selection_set_label,
+    selection_set_tab_label,
+)
 from results_library.views.homega_graphic import homega_range_svg
 from results_library.state_extrapolations import (
     attach_source_files,
@@ -115,16 +121,33 @@ _PROVENANCE_FIELDS = (
 #: Optional muted note under a provenance value. Keys match ``_PROVENANCE_FIELDS``.
 _PROVENANCE_HINTS = {
     "selection_set": (
-        "Which filtered subset of the ensemble this number uses."
+        "Which filtered subset of the ensemble this number uses. "
+        "all_models is unfiltered. A set named after an output "
+        "(Eexc, Eabs, rp, …) is the physics cuts before the boxplot "
+        "outlier filter, so it is not the accepted result. final is "
+        "those physics cuts plus the outlier filter. The wording follows "
+        "the stored selection definition, not only the name."
     ),
     "cotrained_outputs": (
-        "Outputs of this same trained network. When pipeline mode is "
-        "multi_output, these columns are not independent calculations."
+        "Outputs of this same trained network. This field applies only "
+        "when one network has several outputs (pipeline mode multi_output). "
+        "Those columns are not independent calculations. Single-output runs "
+        "show that the field does not apply."
     ),
     "pipeline_mode": (
         "single is one ensemble and one output. multi_output is one ensemble "
         "with several outputs. multi_configuration is several ensembles, each "
-        "with one output."
+        "with one output. Older records with no ensemble block are "
+        "single-output runs."
+    ),
+    "selection_combines": (
+        "How a multi-output selection required the co-trained columns to "
+        "pass together. This field does not apply to a single-output run."
+    ),
+    "filter_criteria": (
+        "Stored filter flags for this selection set. all_passed is the "
+        "physics cuts plus the boxplot outlier filter. all_passed_<output> "
+        "is the physics cuts for that output before the outlier filter."
     ),
     "variant_hash": (
         "Fingerprint of the setup (bounds, filters, selection, reference "
@@ -230,6 +253,7 @@ def _row_dict(record: Mapping[str, Any]) -> Dict[str, Any]:
     row = {key: _clean(value) for key, value in dict(record).items()}
     row["page"] = _page_name(str(row.get("id", "")))
     row["status"] = row.get("status") or "probing"
+    row["selection_set_label"] = selection_set_label(row)
     row["search_text"] = " ".join(
         str(row.get(key) or "")
         for key in (
@@ -238,6 +262,7 @@ def _row_dict(record: Mapping[str, Any]) -> Dict[str, Any]:
             "outcome", "tags", "selection_set", "config_name", "run_stamp", "id",
             "setup_label", "potential", "run_date_label", "nmax_range",
             "homega_range", "lineage", "lr_schedule_label",
+            "selection_set_label",
         )
     )
     row["cohort_key"] = _cohort_key(row)
@@ -494,7 +519,7 @@ def _setup_summary(row: Mapping[str, Any]) -> str:
                 if low is not None or high is not None:
                     parts.append(f"{axis_unicode(column)} [{low}, {high}]")
     if row.get("selection_set"):
-        parts.append(f"selection {row['selection_set']}")
+        parts.append(f"selection {selection_set_label(row)}")
     if row.get("lr_schedule_label"):
         parts.append(str(row["lr_schedule_label"]))
     return "; ".join(parts)
@@ -641,6 +666,8 @@ def _selection_siblings(
             "id": peer["id"],
             "page": peer["page"],
             "selection_set": peer.get("selection_set"),
+            "selection_label": selection_set_tab_label(peer),
+            "selection_title": selection_set_label(peer),
             "value_label": peer.get("value_label"),
             "value_latex": peer.get("value_latex"),
             "status": peer.get("status"),
@@ -738,6 +765,28 @@ def _library_files(row: Mapping[str, Any], page_path: str) -> List[Dict[str, str
             }
         )
     return files
+
+
+def _provenance_table(
+    row: Mapping[str, Any], page_path: str
+) -> List[tuple[str, Any, Optional[str], Optional[str]]]:
+    """``(label, display value, hint, href)`` rows for How it was produced."""
+    items: List[tuple[str, Any, Optional[str], Optional[str]]] = []
+    for key, label in _PROVENANCE_FIELDS:
+        if key == "source_file_path" and not _extract_is_distinct_dump(row):
+            continue
+        value = provenance_display_value(row, key)
+        if value in (None, ""):
+            continue
+        items.append(
+            (
+                label,
+                value,
+                _PROVENANCE_HINTS.get(key),
+                _provenance_href(row, key, page_path),
+            )
+        )
+    return items
 
 
 def _provenance_href(row: Mapping[str, Any], key: str, page_path: str) -> Optional[str]:
@@ -1235,6 +1284,7 @@ class SiteBuilder:
                     statuses=STATUSES,
                     hide_probing=_hide_probing_default(nucleus_rows),
                     selection_tabs=tabs,
+                    selection_tab_labels=selection_labels_by_name(nucleus_rows),
                     default_selection=tabs[0] if tabs else None,
                     comparison_figures=_figure_views(
                         figures_for_nucleus(figures, nucleus), page_path, rows_by_id
@@ -1286,17 +1336,7 @@ class SiteBuilder:
             data_selection = _data_selection_rows(row)
             homega_graphic = homega_range_svg(row)
             training = _training_rows(row)
-            provenance = []
-            for key, label in _PROVENANCE_FIELDS:
-                if key == "source_file_path" and not _extract_is_distinct_dump(row):
-                    continue
-                value = row.get(key)
-                if value in (None, ""):
-                    continue
-                provenance.append(
-                    (label, value, _PROVENANCE_HINTS.get(key),
-                     _provenance_href(row, key, page_path))
-                )
+            provenance = _provenance_table(row, page_path)
 
             siblings = sorted(
                 families.get(str(row.get("family") or ""), []),

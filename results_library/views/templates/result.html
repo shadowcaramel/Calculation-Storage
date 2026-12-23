@@ -29,9 +29,9 @@
 <nav class="tabs" aria-label="Selection set">
   {% for sib in selection_siblings %}
     {% if sib.id == row.id %}
-    <span class="tab is-active">{{ sib.selection_set }}</span>
+    <span class="tab is-active" title="{{ sib.selection_title or sib.selection_set }}">{{ sib.selection_label or sib.selection_set }}</span>
     {% else %}
-    <a class="tab" href="{{ root }}results/{{ sib.page }}">{{ sib.selection_set }}</a>
+    <a class="tab" href="{{ root }}results/{{ sib.page }}" title="{{ sib.selection_title or sib.selection_set }}">{{ sib.selection_label or sib.selection_set }}</a>
     {% endif %}
   {% endfor %}
 </nav>
@@ -133,7 +133,7 @@
   </table>
 </section>
 
-<section class="table-block">
+<section class="table-block" id="how-it-was-produced">
   <h2>How it was produced</h2>
   <table class="detail">
     <tbody>
