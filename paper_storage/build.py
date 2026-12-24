@@ -19,6 +19,7 @@ from paper_storage.lint import PaperIssue, lint_papers
 from paper_storage.load import PAPERS_FILENAME, Paper, ParsedGrid, PapersLoad, load_grid, load_papers
 from paper_storage.views.explorer import explorer_papers
 from paper_storage.views.site import PAPER_SITE_DIRNAME, render_site
+from storage_publish import Build
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +59,9 @@ def _prepare(library_root: Path, loaded: PapersLoad, bibliography: Optional[Path
 def build_papers(
     library_root: Path,
     bibliography: Optional[Path] = None,
+    *,
+    output: Build | None = None,
+    with_calculations: bool = False,
 ) -> PaperBuild:
     """Write ``paper-site/`` and return the result-id-to-papers map.
 
@@ -74,16 +78,29 @@ def build_papers(
             issues=[PaperIssue("error", loaded.message or "Could not read papers.json")],
         )
 
+    build = output or Build(library_root)
     prepared = _prepare(library_root, loaded, bibliography)
-    render_site(library_root, prepared.papers, prepared.citations, prepared.grids)
-    _write_links(library_root, prepared.links)
-    _copy_manifest(library_root)
+    render_site(
+        library_root, prepared.papers, prepared.citations, prepared.grids, build,
+        with_calculations=with_calculations,
+    )
+    build.text(
+        site / "links.json",
+        json.dumps({"results": prepared.links}, indent=2, ensure_ascii=False) + "\n",
+    )
+    manifest = library_root / PAPERS_FILENAME
+    if manifest.is_file():
+        build.files[site / PAPERS_FILENAME] = manifest.read_bytes()
+    explorer = _explorer(library_root, prepared)
+    build.publish("Papers", tree=PAPER_SITE_DIRNAME)
+    if output is None:
+        build.finish()
     return PaperBuild(
         ok=True,
         site=site,
         links=prepared.links,
         issues=prepared.issues,
-        explorer=_explorer(library_root, prepared),
+        explorer=explorer,
     )
 
 
@@ -175,20 +192,3 @@ def _grids(library_root: Path, loaded: PapersLoad) -> Dict[str, ParsedGrid]:
             if grid is not None:
                 grids[material.parsed] = grid
     return grids
-
-
-def _write_links(library_root: Path, links: Dict[str, List[dict]]) -> None:
-    path = library_root / PAPER_SITE_DIRNAME / "links.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps({"results": links}, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
-
-
-def _copy_manifest(library_root: Path) -> None:
-    source = library_root / PAPERS_FILENAME
-    if not source.is_file():
-        return
-    target = library_root / PAPER_SITE_DIRNAME / PAPERS_FILENAME
-    target.write_bytes(source.read_bytes())

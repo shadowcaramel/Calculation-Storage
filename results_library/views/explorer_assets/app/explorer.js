@@ -268,7 +268,7 @@
     cells.forEach(function (name) {
       var c = CAT.nuclei[name].chart, x = pad + (c.N - 1) * cell, y = top + (maxZ - c.Z) * cell;
       var has = !!counts[name], cur = pick ? pick.on.indexOf(name) >= 0 : state.nuc === name && state.lib === lib;
-      var label = esc(name) + ", " + (pick ? plural(counts[name] || 0, "matching family", "matching families") : plural(counts[name], "result", "results"));
+      var label = esc(name) + ", " + (pick ? plural(counts[name] || 0, "matching family", "matching families") : plural(counts[name], "variant", "variants"));
       var open = !has ? "" : pick ? '<g role="button" tabindex="0" data-snuc="' + esc(name) + '" aria-pressed="' + cur + '" aria-label="' + label + '">' : '<a href="' + route(lib, "n", name) + '" aria-label="' + label + '">';
       s += open + '<g class="nz-cell' + (has ? " has" : " empty") + (cur ? " cur" : "") + '">';
       s += '<rect x="' + (x + gap) + '" y="' + (y + gap) + '" width="' + (cell - 2 * gap) + '" height="' + (cell - 2 * gap) + '"/>';
@@ -319,18 +319,21 @@
 
   // ---- library statistics (page foot) -----------------------------------
 
+  var buildInfo = (window.STORAGE_BUILD || {}).explorer || {};
+
   function libFooter(lib) {
     var rows = libRows(lib);
     if (!rows.length) return "";
     var c = countBy(rows, function (r) { return r.status; });
     var present = STATUS_ORDER.filter(function (s) { return c[s]; });
     return '<footer class="foot" aria-label="Library statistics">' +
-      "<span><b>" + rows.length + "</b> results</span>" +
+      (buildInfo.counts ? "<span><b>" + esc(buildInfo.counts[lib]) + "</b> results</span>" : "") +
+      "<span><b>" + rows.length + "</b> variants</span>" +
       "<span><b>" + families(lib).length + "</b> families</span>" +
       "<span><b>" + uniq(rows.map(function (r) { return r.ensemble; })).length + "</b> trained ensembles</span>" +
       '<span class="statusbar" title="Curation status">' + present.map(function (s) { return '<span class="st-' + s + '" style="width:' + (c[s] / rows.length * 100) + '%"></span>'; }).join("") + "</span>" +
       '<span class="legend">' + present.map(function (s) { return '<span class="inline"><span class="dot st-' + s + '"></span>' + s + " <b>" + c[s] + "</b></span>"; }).join("") + "</span>" +
-      '<span class="spacer"></span><span>Built ' + esc(CAT.generated) + "</span></footer>";
+      '<span class="spacer"></span><span>Built ' + esc(buildInfo.generated || CAT.generated) + "</span></footer>";
   }
 
   // ---- overview --------------------------------------------------------
@@ -342,7 +345,7 @@
       '<div class="chips">' + f.potentials.map(function (p) { return '<span class="tag">' + esc(p) + "</span>"; }).join("") + "</div>" +
       '<div><div class="val">' + valTex(h) + '</div><div class="meta"><span class="dot st-' + h.status + '"></span> ' + esc(setLabel(h)) + " · " + nmaxTex() + " " + win(h.nmax) + "</div></div>" +
       "<div>" + strip(f) + "</div>" +
-      '<div class="n">' + plural(f.rows.length, "result", "results") + "<br>" + f.ensembles + " ens.</div></a>";
+      '<div class="n">' + plural(f.rows.length, "variant", "variants") + "<br>" + f.ensembles + " ens.</div></a>";
   }
 
   // ---- results matrix (overview) ----------------------------------------
@@ -402,7 +405,7 @@
     var heads = prim.map(headOf);
     var pots = uniq(heads.map(function (r) { return r.potential; }));
     var meta = function (r) {
-      return '<span class="m">' + (r ? statusDot(r) : "") + esc(pots.length === 1 ? pots[0] : plural(pots.length, "potential", "potentials")) + " · " + plural(count, "result", "results") + "</span>";
+      return '<span class="m">' + (r ? statusDot(r) : "") + esc(pots.length === 1 ? pots[0] : plural(pots.length, "potential", "potentials")) + " · " + plural(count, "variant", "variants") + "</span>";
     };
     var nucRoute = route(state.lib, "n", nuc);
     // The catch-all column shows its first observable, the others behind it.
@@ -673,7 +676,7 @@
     defs.forEach(function (d) { (on[d.key] || []).forEach(function (v) { chips.push('<button type="button" class="chip on" data-sx="' + d.key + '" data-sv="' + esc(v) + '" aria-label="Remove filter: ' + esc(d.label + " " + v) + '">' + (d.show ? d.show(v) : esc(v)) + ' <span aria-hidden="true">×</span></button>'); }); });
     var any = chips.length || state.search.q;
     $("sr-sum").innerHTML = '<b>' + plural(list.length, "family", "families") + "</b> " + '<span class="hint">match</span>' + chips.join("") + (any ? '<button type="button" class="chip" data-sclear="1">Clear all</button>' : "") + '<span class="spacer"></span><button type="button" class="chip" data-scopy="1">Copy link to this view</button>';
-    var h = '<div class="srow head" role="row">' + searchTh("nuc", "Nucleus") + searchTh("obs", "Observable") + '<span role="columnheader">State</span>' + searchTh("val", "Headline") + searchTh("pot", "Potential") + '<span role="columnheader">Selection set</span>' + searchTh("n", "Results", true) + searchTh("date", "Last run", true) + "</div>";
+    var h = '<div class="srow head" role="row">' + searchTh("nuc", "Nucleus") + searchTh("obs", "Observable") + '<span role="columnheader">State</span>' + searchTh("val", "Headline") + searchTh("pot", "Potential") + '<span role="columnheader">Selection set</span>' + searchTh("n", "Variants", true) + searchTh("date", "Last run", true) + "</div>";
     h += list.length ? list.map(searchRow).join("") : '<p class="empty">No family matches. Remove a filter or change the words.</p>';
     $("sr-list").innerHTML = h;
     typeset($("sr-sum")); typeset($("sr-list"));
@@ -769,7 +772,7 @@
       var f = rows.map(function (st) { for (var i = 0; i < c.observables.length; i++) if (st.obs[c.observables[i]]) return st.obs[c.observables[i]][0]; return null; }).filter(Boolean)[0];
       var ref = f && f.head.reference_nucleus ? (f.head.reference_nucleus === f.nucleus ? "vs g.s." : "vs " + nucHtml(f.head.reference_nucleus)) : "";
       return '<th scope="col">' + (c.latex ? tex(c.latex, c.label) : esc(c.label)) + ' <span class="u">' + [ref, esc(units(c.units))].filter(Boolean).join(", ") + "</span></th>";
-    }).join("") + '<th scope="col" class="n">Results</th></tr></thead><tbody>';
+    }).join("") + '<th scope="col" class="n">Variants</th></tr></thead><tbody>';
     rows.forEach(function (st) {
       var n = st.fams.reduce(function (a, f) { return a + f.rows.length; }, 0);
       h += '<tr><th scope="row">' + (st.head.level && oneT ? levelHtml(st.head.level) : stateTex(st.head)) + "</th>";
@@ -799,7 +802,7 @@
     var view = hasScheme && state.nview !== "list" ? "scheme" : "list";
     var Ts = uniq(states.map(function (st) { return st.head.level ? st.head.level.T2 : null; }));
     var pots = uniq(fams.map(function (f) { return f.head.potential; }));
-    var facts = plural(fams.length, "family", "families") + ", " + plural(total, "result", "results") + ".";
+    var facts = plural(fams.length, "family", "families") + ", " + plural(total, "variant", "variants") + ".";
     if (Ts.length === 1 && states.every(function (st) { return st.head.level; })) facts += " All states have <i>T</i> = " + (Ts[0] % 2 ? Ts[0] + "/2" : Ts[0] / 2) + ".";
     if (pots.length === 1) facts += " " + esc(pots[0]) + ".";
     var h = '<div class="stack"><div class="nuchead"><div><div class="crumbs"><a href="' + route(state.lib) + '">' + libName(state.lib) + "</a><span>/</span><span>" + label + "</span></div>";
@@ -1025,7 +1028,7 @@
 
     var groups = defs.filter(function (d) { return d.vals.length > 1 || (d.key === "papers" && d.vals.length); });
     if (groups.length) {
-      o += '<div class="panel"><div class="panel-h"><h2>Filter</h2><span class="hint">' + rows.length + " of " + f.rows.length + ' results</span><span class="spacer"></span><button type="button" class="btn" data-reset="1">Clear filters</button></div><div class="panel-b stack" style="gap:10px">';
+      o += '<div class="panel"><div class="panel-h"><h2>Filter</h2><span class="hint">' + rows.length + " of " + f.rows.length + ' variants</span><span class="spacer"></span><button type="button" class="btn" data-reset="1">Clear filters</button></div><div class="panel-b stack" style="gap:10px">';
       groups.forEach(function (def) {
         var on = state.facets[def.key] || [];
         o += '<div class="facetgrp"><span>' + def.label + '</span><div class="chips">' + def.vals.map(function (v, i) {
@@ -1043,7 +1046,7 @@
     var shown = sets.filter(function (s) { return rows.some(function (r) { return r.selection_set === s; }); });
     var showPot = f.potentials.length > 1;
     var showLr = uniq(f.rows.map(function (r) { return r.lr_schedule_label; })).length > 1;
-    o += '<div class="panel"><div class="panel-h"><h2>Ensembles</h2><span class="hint">One row per trained ensemble, one column per selection set: ' + rows.length + " results in " + ens.length + ' rows. The value underlined in yellow is the family headline. Click a column heading to sort.</span></div><div class="tablewrap"><table class="pivot"><thead><tr>' + sortTh("date", "Run") + sortTh("nmax", nmaxTex()) + sortTh("homega", hwTex() + " filter") + (showPot ? "<th>Potential</th>" : "") + (showLr ? "<th>LR schedule</th>" : "");
+    o += '<div class="panel"><div class="panel-h"><h2>Ensembles</h2><span class="hint">One row per trained ensemble, one column per selection set: ' + rows.length + " variants in " + ens.length + ' rows. The value underlined in yellow is the family headline. Click a column heading to sort.</span></div><div class="tablewrap"><table class="pivot"><thead><tr>' + sortTh("date", "Run") + sortTh("nmax", nmaxTex()) + sortTh("homega", hwTex() + " filter") + (showPot ? "<th>Potential</th>" : "") + (showLr ? "<th>LR schedule</th>" : "");
     o += shown.map(function (s) { return sortTh("set:" + s, glyph(sets.indexOf(s)) + esc(setNameLabel(rows, s))); }).join("") + "<th>Used in</th></tr></thead><tbody>";
     ens.forEach(function (g) {
       var r0 = g[0], used = [];
@@ -1063,7 +1066,7 @@
     if (figs.length) o += '<div class="panel"><div class="panel-h"><h2>Comparison figures</h2></div><div class="panel-b thumbs wide">' + figs.map(figureCard).join("") + "</div></div>";
 
     var other = state.lib === "legacy" ? "modern" : "legacy", twin = family(other, f.key);
-    if (twin) o += '<div class="panel"><div class="panel-b"><b>Also computed with ' + other + ' code.</b> <span class="hint">' + plural(twin.rows.length, "result", "results") + ", headline " + valTex(twin.head) + '.</span> <a class="btn" href="' + route(other, "f", f.key) + '">Open in ' + other + "</a></div></div>";
+    if (twin) o += '<div class="panel"><div class="panel-b"><b>Also computed with ' + other + ' code.</b> <span class="hint">' + plural(twin.rows.length, "variant", "variants") + ", headline " + valTex(twin.head) + '.</span> <a class="btn" href="' + route(other, "f", f.key) + '">Open in ' + other + "</a></div></div>";
 
     $("main").innerHTML = o + "</div>";
   }
@@ -1157,7 +1160,7 @@
     h += "</div></div></div>";
     var mats = PAPERS.reduce(function (a, p) { return a + p.materials.length; }, 0);
     var links = PAPERS.reduce(function (a, p) { return a + p.results.length; }, 0);
-    h += '<footer class="foot"><span><b>' + PAPERS.length + "</b> papers</span><span><b>" + mats + "</b> tables and figures</span><span><b>" + links + '</b> linked results</span><span class="spacer"></span><span>Built ' + esc(CAT.generated) + "</span></footer>";
+    h += '<footer class="foot"><span><b>' + PAPERS.length + "</b> papers</span><span><b>" + mats + "</b> tables and figures</span><span><b>" + links + '</b> linked results</span><span class="spacer"></span><span>Built ' + esc(buildInfo.generated || CAT.generated) + "</span></footer>";
     $("main").innerHTML = h;
   }
 

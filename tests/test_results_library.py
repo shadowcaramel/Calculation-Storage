@@ -902,8 +902,8 @@ class TestSite:
         assert 'href="legacy.html"' in index
         assert 'href="index.html"' in legacy_page
         assert "mode-switch" in index
-        assert "1 modern" in index
-        assert "1 legacy" in index
+        assert 'src="../build-info.js"' in index
+        assert '"counts":{"legacy":1,"modern":1}' in (library / "build-info.js").read_text()
         assert (site / "nucleus" / "6He.html").exists()
         assert not (site / "nucleus" / "6He-legacy.html").exists()
         assert (site / "nucleus" / "6Li-legacy.html").exists()
@@ -1408,8 +1408,7 @@ class TestSite:
         nucleus_csv = (site / "exports" / "nucleus-6He.csv").read_text(encoding="utf-8")
         assert all_csv.count("\n") == 2  # header + final row
         assert nucleus_csv.count("\n") == 3  # header + both selection sets
-        assert "1 modern" in index
-        assert "0 legacy" in index
+        assert '"counts":{"legacy":0,"modern":1}' in (library / "build-info.js").read_text()
 
         nucleus = (site / "nucleus" / "6He.html").read_text(encoding="utf-8")
         assert "data-selection-tabs" in nucleus

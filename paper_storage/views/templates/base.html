@@ -62,10 +62,11 @@
 {% block content %}{% endblock %}
 </main>
 <footer>
-  <p>Generated {{ generated_at }}. Rebuild with
+  <p><span data-build="paper-site"></span> Rebuild with
      <code>python -m paper_storage build</code>
      or <code>python -m results_library.cli build --with-papers</code>.</p>
 </footer>
+<script src="../build-info.js"></script>
 <script src="{{ root }}assets/app.js"></script>
 <script src="{{ root }}assets/katex/katex.min.js"></script>
 </body>

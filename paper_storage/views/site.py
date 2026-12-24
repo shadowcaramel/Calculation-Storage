@@ -9,8 +9,6 @@ of ``results_library``.
 from __future__ import annotations
 
 import re
-import shutil
-from datetime import datetime
 from pathlib import Path
 from typing import List, Mapping, Optional
 
@@ -19,6 +17,7 @@ from jinja2 import ChoiceLoader, Environment, FileSystemLoader, select_autoescap
 from paper_storage.bib import Citation, normalize_doi, published_label, published_sort
 from paper_storage.load import Material, Paper, ParsedGrid, column_index, grid_cell
 from paper_storage.numbers import bundle_median, bundle_potential, format_like_printed
+from storage_publish import Build
 
 PAPER_SITE_DIRNAME = "paper-site"
 
@@ -33,31 +32,28 @@ def render_site(
     papers: List[Paper],
     citations: Optional[Mapping[str, Citation]],
     grids: Mapping[str, ParsedGrid],
+    output: Build,
+    *,
+    with_calculations: bool = False,
 ) -> Path:
     """Write ``paper-site/index.html`` and one page per paper."""
     library_root = Path(library_root)
     site = library_root / PAPER_SITE_DIRNAME
-    if site.exists():
-        shutil.rmtree(site, ignore_errors=True)
-    site.mkdir(parents=True, exist_ok=True)
-    _copy_assets(site)
-
-    calc_templates = (
-        Path(__file__).resolve().parents[2] / "results_library" / "views" / "templates"
-    )
+    views = Path(__file__).resolve().parents[2] / "results_library" / "views"
+    output.assets(views / "assets", site / "assets")
     environment = Environment(
         loader=ChoiceLoader(
             [
                 FileSystemLoader(str(Path(__file__).parent / "templates")),
-                FileSystemLoader(str(calc_templates)),
+                FileSystemLoader(str(views / "templates")),
             ]
         ),
         autoescape=select_autoescape(["html"]),
         trim_blocks=True,
         lstrip_blocks=True,
     )
-    generated_at = datetime.now().strftime("%Y-%m-%d %H:%M")
-    calculations_href = "../index.html" if (library_root / "index.html").is_file() else None
+    has_calculations = with_calculations or (library_root / "index.html").is_file()
+    calculations_href = "../index.html" if has_calculations else None
     # Same library root as Calculations. The ExB catalogue is written by the
     # results build, which runs after papers when using ``--with-papers``.
     extrapolation_b_href = "../extrapolation-b.html" if calculations_href else None
@@ -65,29 +61,27 @@ def render_site(
     cards.sort(key=lambda card: card.get("year_sort") or "", reverse=True)
 
     index = environment.get_template("index.html")
-    (site / "index.html").write_text(
+    output.text(
+        site / "index.html",
         index.render(
             papers=cards,
-            generated_at=generated_at,
             calculations_href=calculations_href,
             extrapolation_b_href=extrapolation_b_href,
             catalogue_page=True,
             root="",
         ),
-        encoding="utf-8",
     )
 
     page = environment.get_template("paper.html")
     for paper in papers:
-        (site / f"{paper.id}.html").write_text(
+        output.text(
+            site / f"{paper.id}.html",
             page.render(
                 paper=_paper_view(library_root, paper, citations, grids),
-                generated_at=generated_at,
                 calculations_href=calculations_href,
                 extrapolation_b_href=extrapolation_b_href,
                 root="",
             ),
-            encoding="utf-8",
         )
     return site
 
@@ -388,14 +382,3 @@ def _unicode_math(text: str) -> str:
 
     rendered = _BRACE_SCRIPT.sub(script, text)
     return _SINGLE_SCRIPT.sub(script, rendered)
-
-
-def _copy_assets(site: Path) -> None:
-    source = Path(__file__).resolve().parents[2] / "results_library" / "views" / "assets"
-    if not source.is_dir():
-        return
-    target = site / "assets"
-    for asset in sorted(path for path in source.rglob("*") if path.is_file()):
-        dest = target / asset.relative_to(source)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(asset.read_bytes())
