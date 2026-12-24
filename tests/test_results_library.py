@@ -7,6 +7,7 @@ Run with:
 
 from __future__ import annotations
 
+import csv
 import json
 import sqlite3
 import sys
@@ -1243,6 +1244,49 @@ class TestSite:
         assert index.index("25 Aug 2026") < index.index("18 Aug 2026")
         assert "sorted-desc" in index
         assert 'data-value="2026-08-25T11:10:27"' in index
+
+    def test_index_keeps_newest_first_across_families(self, tmp_path):
+        pytest.importorskip("jinja2")
+        from results_library.views.site import build_site
+
+        library = tmp_path / "interleaved-dates"
+        library.mkdir()
+        newest = _he6_record(
+            "2026-12-22_10-00-00_aaaaaaaa",
+            variant=Variant(
+                selection_set="final",
+                bounds={"Nmax": [2, 6], "hOmega": [13, 40]},
+                potential="Daejeon16",
+            ),
+        )
+        middle = _c17_relative("2026-12-21_10-53-48_bbbbbbbb")
+        oldest = _he6_record(
+            "2026-09-07_05-58-50_cccccccc",
+            computed=_computed(median=3.0, N_models=8),
+            variant=Variant(
+                selection_set="final",
+                bounds={"Nmax": [2, 6], "hOmega": [13, 40]},
+                potential="Daejeon16",
+            ),
+        )
+        _place(library, newest, files={})
+        _place(library, middle, files={})
+        _place(library, oldest, files={})
+        frame, _ = build_catalog(library)
+        site = build_site(library, frame)
+        index = (site / "index.html").read_text(encoding="utf-8")
+        newest_at = index.index('data-value="2026-12-22T10:00:00"')
+        middle_at = index.index('data-value="2026-12-21T10:53:48"')
+        oldest_at = index.index('data-value="2026-09-07T05:58:50"')
+        assert newest_at < middle_at < oldest_at
+
+        csv_text = (site / "exports" / "all.csv").read_text(encoding="utf-8")
+        csv_rows = list(csv.reader(csv_text.splitlines()))
+        assert [row[0] for row in csv_rows[1:]] == [
+            "22 Dec 2026",
+            "21 Dec 2026",
+            "7 Sep 2026",
+        ]
 
     def test_math_is_typeset_from_stored_latex(self, library):
         pytest.importorskip("jinja2")

@@ -606,6 +606,8 @@ def _main_table_rows(rows: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
 
     A capture that never produced ``final`` (legacy 10Be uses ``all_models``
     and ``23_loss_straight_ns``) must still appear on the catalog page.
+    Chosen rows keep the catalog order: newest ``run_datetime`` first, then
+    nucleus, family, and id.
     """
     grouped: Dict[str, List[Dict[str, Any]]] = {}
     for row in rows:
@@ -623,6 +625,14 @@ def _main_table_rows(rows: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
             )
         else:
             out.extend(group)
+    out.sort(
+        key=lambda r: (
+            str(r.get("nucleus") or ""),
+            str(r.get("family") or ""),
+            str(r.get("id") or ""),
+        )
+    )
+    out.sort(key=lambda r: str(r.get("run_datetime") or ""), reverse=True)
     return out
 
 
