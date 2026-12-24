@@ -6,7 +6,7 @@ hand: one sheet per nucleus, rows grouped by state, showing the central value
 with asymmetric uncertainty and the number of models. Every row carries real
 hyperlinks to its plot, its data file, and its detail page.
 
-This is a view like any other: it is rewritten from scratch on every build and is
+This is a view like any other: it is rendered from scratch on every build and is
 never a source of truth. Notes come from ``annotations.toml`` and the numbers
 come from the bundles, so nothing here has to be typed again.
 """
@@ -14,9 +14,12 @@ come from the bundles, so nothing here has to be typed again.
 from __future__ import annotations
 
 import logging
+import re
 from datetime import datetime
+from io import BytesIO
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from zipfile import BadZipFile, ZipFile
 
 import pandas as pd
 
@@ -26,6 +29,7 @@ from results_library.state_extrapolations import (
 )
 from results_schema.labels import axis_unicode
 from results_schema.nuclides import nucleus_sort_key
+from storage_publish import Build
 
 logger = logging.getLogger(__name__)
 
@@ -93,10 +97,28 @@ def _safe_sheet_name(name: str, used: set[str]) -> str:
     return candidate
 
 
+def _workbook_contents(payload: bytes) -> dict[str, bytes]:
+    """Compare actual OOXML, excluding ZIP times and the three generation clocks."""
+    with ZipFile(BytesIO(payload)) as archive:
+        parts = {name: archive.read(name) for name in archive.namelist()}
+    core = "docProps/core.xml"
+    about = "xl/worksheets/sheet1.xml"
+    parts[core] = re.sub(
+        rb"(<dcterms:(?:created|modified)\b[^>]*>)[^<]*", rb"\1", parts[core]
+    )
+    parts[about] = re.sub(
+        rb'(<c r="B3"[^>]*><is><t>)\d{4}-\d\d-\d\d \d\d:\d\d</t>',
+        rb"\1</t>", parts[about],
+    )
+    return parts
+
+
 def build_workbook(
     library_root: Path,
     catalog: Optional[pd.DataFrame] = None,
     include_probing: bool = False,
+    *,
+    output: Build | None = None,
 ) -> Path:
     """Write ``calculation_results.xlsx`` and return its path.
 
@@ -176,9 +198,21 @@ def build_workbook(
     )
 
     path = library_root / WORKBOOK_FILENAME
+    build = output or Build(library_root)
+    buf = BytesIO()
+    workbook.save(buf)
+    payload = buf.getvalue()
     try:
-        workbook.save(path)
+        try:
+            old = path.read_bytes()
+            if _workbook_contents(old) == _workbook_contents(payload):
+                payload = old  # Preserve the time this workbook was actually generated.
+        except (FileNotFoundError, BadZipFile, KeyError):
+            pass
+        build.files[path] = payload
+        build.publish("Excel")
     except PermissionError:
+        build.files.clear()
         # The workbook is very likely open in Excel; say so rather than dumping a
         # traceback, since the catalog itself is already safely written.
         raise PermissionError(
@@ -285,8 +319,8 @@ def _write_about(sheet, catalog: pd.DataFrame, shown: pd.DataFrame, Font) -> Non
 
     lines: List[tuple[str, Any]] = [
         ("Generated", datetime.now().strftime("%Y-%m-%d %H:%M")),
-        ("Results stored", 0 if catalog.empty else len(catalog)),
-        ("Results shown here", 0 if shown.empty else len(shown)),
+        ("Variants stored", 0 if catalog.empty else len(catalog)),
+        ("Variants shown here", 0 if shown.empty else len(shown)),
     ]
     if not catalog.empty and "status" in catalog:
         for status, count in catalog["status"].value_counts().items():

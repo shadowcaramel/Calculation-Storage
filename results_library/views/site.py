@@ -5,17 +5,13 @@ Plain files, no server: the site is meant to be opened straight from the synced
 library folder, so every link is relative and there are no network dependencies.
 Filtering, sorting, and copy-to-clipboard run client-side.
 
-Rebuilt from scratch every time. The site is a view, never a source of truth, so
-deleting it costs nothing.
+Render the entire view, but publish only changed files.
 """
 
 from __future__ import annotations
 
 import logging
 import posixpath
-import shutil
-import time
-from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
@@ -51,6 +47,7 @@ from results_library.views.latex import (
 )
 from results_schema.nuclides import nucleus_sort_key
 from results_schema.slugs import LINEAGES, normalize_lineage
+from storage_publish import Build
 
 logger = logging.getLogger(__name__)
 
@@ -298,11 +295,8 @@ def _lineage_counts(rows: Iterable[Mapping[str, Any]]) -> Dict[str, int]:
     which keeps ``final`` when that set exists, otherwise ``all_models``,
     otherwise every row of the family.
     """
-    counts = {name: 0 for name in LINEAGES}
-    for row in _main_table_rows(rows):
-        name = _row_lineage(row)
-        counts[name] = counts.get(name, 0) + 1
-    return counts
+    groups = _split_by_lineage(rows)
+    return {name: len(_main_table_rows(groups.get(name, []))) for name in LINEAGES}
 
 
 def _nuclei_by_lineage(rows: Iterable[Mapping[str, Any]]) -> Dict[str, set]:
@@ -559,6 +553,7 @@ def _bound_signature(
 def _cohort_key(row: Mapping[str, Any]) -> str:
     """One trained ensemble: same run, family, potential, and training bounds."""
     return "|".join((
+        _row_lineage(row),
         str(row.get("run_dir") or ""),
         str(row.get("family") or ""),
         str(row.get("potential") or ""),
@@ -573,6 +568,7 @@ def _nmax_scan_key(row: Mapping[str, Any]) -> str:
     parameters were tuned still compare across Nmax windows.
     """
     return "|".join((
+        _row_lineage(row),
         str(row.get("family") or ""),
         str(row.get("potential") or ""),
         str(row.get("selection_set") or ""),
@@ -863,11 +859,13 @@ class SiteBuilder:
         *,
         include_papers: bool = False,
         paper_links: Optional[Mapping[str, List[Mapping[str, Any]]]] = None,
+        output: Build | None = None,
     ) -> None:
         self.library_root = Path(library_root)
         self.catalog = catalog
         self.site_root = self.library_root / SITE_DIRNAME
-        self.generated_at = datetime.now().strftime("%Y-%m-%d %H:%M")
+        self.output = output or Build(self.library_root)
+        self.standalone = output is None
         self.include_papers = bool(include_papers)
         self.paper_links = {
             str(result_id): list(papers)
@@ -923,12 +921,11 @@ class SiteBuilder:
         """Render the whole site and return its root directory."""
         environment = self._environment()
 
-        if self.site_root.exists():
-            shutil.rmtree(self.site_root, ignore_errors=True)
-        self.site_root.mkdir(parents=True, exist_ok=True)
-
-        self._copy_assets()
-        self._copy_library_readme()
+        here = Path(__file__).parent
+        self.output.assets(here / "assets", self.site_root / "assets")
+        self.output.files[self.library_root / LIBRARY_README_NAME] = (
+            here / "library_readme.txt"
+        ).read_bytes()
 
         figures = load_comparisons(self.library_root)
         environment.globals["has_comparisons"] = bool(figures)
@@ -949,60 +946,24 @@ class SiteBuilder:
         nuclei_by_lineage = _nuclei_by_lineage(rows)
 
         self._write_exports(rows)
-        self._render_index(environment, rows, figures, rows_by_id, lineage_counts)
-        self._render_extrapolation_catalogue(environment, lineage_counts)
+        self._render_index(environment, rows, figures, rows_by_id)
+        self._render_extrapolation_catalogue(environment)
         self._render_nucleus_pages(
-            environment, rows, figures, rows_by_id, lineage_counts, nuclei_by_lineage
+            environment, rows, figures, rows_by_id, nuclei_by_lineage
         )
-        self._render_result_pages(environment, rows, figures, rows_by_id, lineage_counts)
-        self._render_extrapolation_pages(environment, lineage_counts)
+        self._render_result_pages(environment, rows, figures, rows_by_id)
+        self._render_extrapolation_pages(environment)
         if figures:
-            self._render_comparisons(
-                environment, rows, figures, rows_by_id, lineage_counts
-            )
+            self._render_comparisons(environment, figures, rows_by_id)
 
+        self.output.publish("Classic site", tree=SITE_DIRNAME, counts=lineage_counts)
+        if self.standalone:
+            self.output.finish()
         return self.site_root
-
-    def _copy_assets(self) -> None:
-        """Copy ``assets/`` into the site, subdirectories included.
-
-        The vendored KaTeX tree lives in ``assets/katex/`` with its own
-        ``fonts/``, so the walk has to be recursive: the stylesheet resolves
-        fonts relative to itself and a flattened copy would break them.
-        """
-        source = Path(__file__).parent / "assets"
-        target = self.site_root / "assets"
-        files = [path for path in sorted(source.rglob("*")) if path.is_file()]
-
-        last_error: Optional[OSError] = None
-        for attempt in range(6):
-            try:
-                # Drive can finish deleting ``site/`` *after* we recreate it.
-                target.mkdir(parents=True, exist_ok=True)
-                for asset in files:
-                    dest = target / asset.relative_to(source)
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    dest.write_bytes(asset.read_bytes())
-                return
-            except OSError as exc:
-                last_error = exc
-                time.sleep(0.4 * (attempt + 1))
-        raise RuntimeError(f"Could not copy site assets to {target}") from last_error
-
-    def _copy_library_readme(self) -> None:
-        """Copy the short collaborator note to the library root.
-
-        Drive users never clone the git repository, so the site build puts
-        ``README.txt`` next to ``index.html``. The git file is the source.
-        """
-        source = Path(__file__).parent / "library_readme.txt"
-        dest = self.library_root / LIBRARY_README_NAME
-        dest.write_bytes(source.read_bytes())
 
     def _write_exports(self, rows: List[Dict[str, Any]]) -> None:
         """Downloadable table exports, generated from catalog values."""
         exports_dir = self.site_root / "exports"
-        exports_dir.mkdir(parents=True, exist_ok=True)
 
         groups: Dict[str, List[Dict[str, Any]]] = {}
         for lineage, lineage_rows in _split_by_lineage(rows).items():
@@ -1013,16 +974,11 @@ class SiteBuilder:
                 groups.setdefault(key, []).append(row)
 
         for table_id, group_rows in groups.items():
-            (exports_dir / f"{table_id}.csv").write_text(
-                csv_table(group_rows) + "\n", encoding="utf-8"
-            )
-            (exports_dir / f"{table_id}.tex").write_text(
-                latex_table(group_rows) + "\n", encoding="utf-8"
-            )
+            self.output.text(exports_dir / f"{table_id}.csv", csv_table(group_rows) + "\n")
+            self.output.text(exports_dir / f"{table_id}.tex", latex_table(group_rows) + "\n")
 
     def _render(self, path: Path, template, **context: Any) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(template.render(**context), encoding="utf-8")
+        self.output.text(path, template.render(**context))
 
     def _page_chrome(
         self,
@@ -1030,8 +986,6 @@ class SiteBuilder:
         root: str,
         page_path: str,
         lineage: Optional[str],
-        lineage_counts: Mapping[str, int],
-        record_count: int,
         lineage_modern_href: Optional[str],
         lineage_legacy_href: Optional[str],
         catalog_href: Optional[str] = None,
@@ -1039,10 +993,8 @@ class SiteBuilder:
         filename = _catalogue_filename(lineage)
         return {
             "root": root,
-            "generated_at": self.generated_at,
-            "record_count": record_count,
+            "build_info": _href(page_path, "build-info.js"),
             "lineage": lineage,
-            "lineage_counts": dict(lineage_counts),
             "lineage_modern_href": lineage_modern_href,
             "lineage_legacy_href": lineage_legacy_href,
             "catalog_href": catalog_href or f"{root}{filename}",
@@ -1127,7 +1079,6 @@ class SiteBuilder:
         root: str,
         page_path: str,
         lineage: str,
-        lineage_counts: Mapping[str, int],
     ) -> Dict[str, Any]:
         table_rows = _main_table_rows(rows)
         counts: Dict[str, int] = {}
@@ -1164,8 +1115,6 @@ class SiteBuilder:
             root=root,
             page_path=page_path,
             lineage=lineage,
-            lineage_counts=lineage_counts,
-            record_count=len(rows),
             lineage_modern_href=modern_href,
             lineage_legacy_href=legacy_href,
         )
@@ -1189,7 +1138,6 @@ class SiteBuilder:
         rows: List[Dict[str, Any]],
         figures: List[ComparisonFigure],
         rows_by_id: Mapping[str, Mapping[str, Any]],
-        lineage_counts: Mapping[str, int],
     ) -> None:
         template = environment.get_template("index.html")
         by_lineage = _split_by_lineage(rows)
@@ -1206,7 +1154,6 @@ class SiteBuilder:
                     root="",
                     page_path=f"{SITE_DIRNAME}/{filename}",
                     lineage=lineage,
-                    lineage_counts=lineage_counts,
                 ),
             )
             # Library-root copy: a real HTML file, not a shortcut, so the browser
@@ -1222,7 +1169,6 @@ class SiteBuilder:
                     root=f"{SITE_DIRNAME}/",
                     page_path=filename,
                     lineage=lineage,
-                    lineage_counts=lineage_counts,
                 ),
             )
 
@@ -1232,7 +1178,6 @@ class SiteBuilder:
         rows: List[Dict[str, Any]],
         figures: List[ComparisonFigure],
         rows_by_id: Mapping[str, Mapping[str, Any]],
-        lineage_counts: Mapping[str, int],
         nuclei_by_lineage: Mapping[str, set],
     ) -> None:
         template = environment.get_template("nucleus.html")
@@ -1307,8 +1252,6 @@ class SiteBuilder:
                         root="../",
                         page_path=page_path,
                         lineage=lineage,
-                        lineage_counts=lineage_counts,
-                        record_count=len(nucleus_rows),
                         lineage_modern_href=modern_href,
                         lineage_legacy_href=legacy_href,
                     ),
@@ -1320,13 +1263,12 @@ class SiteBuilder:
         rows: List[Dict[str, Any]],
         figures: List[ComparisonFigure],
         rows_by_id: Mapping[str, Mapping[str, Any]],
-        lineage_counts: Mapping[str, int],
     ) -> None:
         template = environment.get_template("result.html")
 
-        families: Dict[str, List[Dict[str, Any]]] = {}
+        families: Dict[tuple[str, str], List[Dict[str, Any]]] = {}
         for row in rows:
-            families.setdefault(str(row.get("family") or ""), []).append(row)
+            families.setdefault((_row_lineage(row), str(row.get("family") or "")), []).append(row)
 
         for row in rows:
             page = row["page"]
@@ -1349,7 +1291,7 @@ class SiteBuilder:
             provenance = _provenance_table(row, page_path)
 
             siblings = sorted(
-                families.get(str(row.get("family") or ""), []),
+                families[(lineage, str(row.get("family") or ""))],
                 key=lambda r: str(r.get("run_stamp") or ""),
                 reverse=True,
             )
@@ -1419,8 +1361,6 @@ class SiteBuilder:
                     root="../",
                     page_path=page_path,
                     lineage=lineage,
-                    lineage_counts=lineage_counts,
-                    record_count=1,
                     lineage_modern_href=modern_href,
                     lineage_legacy_href=legacy_href,
                 ),
@@ -1429,7 +1369,6 @@ class SiteBuilder:
     def _render_extrapolation_catalogue(
         self,
         environment,
-        lineage_counts: Mapping[str, int],
     ) -> None:
         """One Extrapolation B catalogue of every unique state, at site/ and library root."""
         template = environment.get_template("extrapolation_b_index.html")
@@ -1444,8 +1383,6 @@ class SiteBuilder:
                 root=root,
                 page_path=page_path,
                 lineage=None,
-                lineage_counts=lineage_counts,
-                record_count=len(items),
                 lineage_modern_href=None,
                 lineage_legacy_href=None,
                 catalog_href=_href(
@@ -1477,7 +1414,6 @@ class SiteBuilder:
     def _render_extrapolation_pages(
         self,
         environment,
-        lineage_counts: Mapping[str, int],
     ) -> None:
         """One detail page per state supplement, opened by the row's chevron."""
         template = environment.get_template("extrapolation_b.html")
@@ -1492,8 +1428,6 @@ class SiteBuilder:
                 root="../",
                 page_path=page_path,
                 lineage=lineage,
-                lineage_counts=lineage_counts,
-                record_count=1,
                 lineage_modern_href=None,
                 lineage_legacy_href=None,
             )
@@ -1511,10 +1445,8 @@ class SiteBuilder:
     def _render_comparisons(
         self,
         environment,
-        rows: List[Dict[str, Any]],
         figures: List[ComparisonFigure],
         rows_by_id: Mapping[str, Mapping[str, Any]],
-        lineage_counts: Mapping[str, int],
     ) -> None:
         page_path = f"{SITE_DIRNAME}/comparisons.html"
         self._render(
@@ -1525,8 +1457,6 @@ class SiteBuilder:
                 root="",
                 page_path=page_path,
                 lineage=None,
-                lineage_counts=lineage_counts,
-                record_count=len(rows),
                 lineage_modern_href=_href(page_path, _catalogue_path("modern", at_root=False)),
                 lineage_legacy_href=_href(page_path, _catalogue_path("legacy", at_root=False)),
                 catalog_href="index.html",
@@ -1639,6 +1569,7 @@ def build_site(
     *,
     include_papers: bool = False,
     paper_links: Optional[Mapping[str, List[Mapping[str, Any]]]] = None,
+    output: Build | None = None,
 ) -> Path:
     """Build the static site, loading the catalog when not supplied.
 
@@ -1654,4 +1585,5 @@ def build_site(
         catalog,
         include_papers=include_papers,
         paper_links=paper_links,
+        output=output,
     ).build()

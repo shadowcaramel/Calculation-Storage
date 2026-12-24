@@ -25,7 +25,7 @@ dev = ["pytest>=7.0"]
 results-library = "results_library.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["results_library*", "paper_storage*"]
+include = ["results_library*", "paper_storage*", "storage_publish*"]
 
 [tool.setuptools.package-data]
 results_library = [

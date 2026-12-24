@@ -10,6 +10,14 @@
 (function () {
   "use strict";
 
+  var footer = document.querySelector("[data-build]");
+  var info = footer && (window.STORAGE_BUILD || {})[footer.dataset.build];
+  if (info) {
+    var counts = info.counts;
+    footer.textContent = "Generated " + info.generated +
+      (counts ? " · " + counts.modern + " modern · " + counts.legacy + " legacy" : "") + ".";
+  }
+
   // ---- theme -----------------------------------------------------------
 
   var THEME_KEY = "results-theme";

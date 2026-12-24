@@ -12,9 +12,8 @@ Command line interface for the results library.
     python -m results_library.cli migrate-selection-folders --library ...
     python -m results_library.cli migrate-lineage-folders --library ...
 
-``build`` is the everyday command: it rebuilds the catalog, the site, and the
-workbook from scratch. There is no incremental state, so nothing can end up
-half-updated and a rebuild is always safe.
+``build`` renders the catalog, sites and workbook, publishing only changes.
+Use ``--force`` to replace even matching outputs.
 
 The library path can also come from ``RESULTS_LIBRARY`` in the environment, or
 from a pipeline ``config.toml`` via ``--config``, so it need not be retyped.
@@ -29,6 +28,8 @@ import sys
 import tomllib
 from pathlib import Path
 from typing import Optional
+
+from storage_publish import Build
 
 logger = logging.getLogger(__name__)
 
@@ -84,8 +85,9 @@ def command_catalog(args: argparse.Namespace) -> int:
     from results_library.catalog import build_catalog, write_catalog
 
     library = resolve_library(args)
+    output = Build(library, force=args.force)
     frame, scan = build_catalog(library)
-    paths = write_catalog(frame, library)
+    paths = write_catalog(frame, library, output=output)
 
     print(f"Scanned {len(scan.records)} bundle(s) under {library / 'bundles'}")
     if scan.unreadable:
@@ -95,28 +97,7 @@ def command_catalog(args: argparse.Namespace) -> int:
         print(f"  {migrated} record(s) upgraded on read")
     print(f"Catalog: {paths['parquet']}")
     print(f"Catalog: {paths['sqlite']}")
-    return 0
-
-
-def command_site(args: argparse.Namespace) -> int:
-    from results_library.catalog import build_catalog
-    from results_library.views.app import build_explorer
-    from results_library.views.site import build_site
-
-    library = resolve_library(args)
-    ready, include_papers, paper_links, papers = _papers_for_build(args, library)
-    if not ready:
-        return 1
-    frame, _ = build_catalog(library)
-    build_site(
-        library,
-        frame,
-        include_papers=include_papers,
-        paper_links=paper_links,
-    )
-    print(f"Site: {library / 'index.html'}  (legacy: {library / 'legacy.html'})")
-    page = build_explorer(library, frame, paper_links=paper_links, papers=papers)
-    print(f"Explorer: {page}")
+    output.finish()
     return 0
 
 
@@ -130,12 +111,13 @@ def command_explorer(args: argparse.Namespace) -> int:
     from results_library.views.app import build_explorer
 
     library = resolve_library(args)
-    args.explorer_only = True
-    ready, _include, paper_links, papers = _papers_for_build(args, library)
+    output = Build(library, force=args.force)
+    ready, _include, paper_links, papers = _papers_for_build(args, library, output)
     if not ready:
         return 1
     frame = load_catalog(library)
-    page = build_explorer(library, frame, paper_links=paper_links, papers=papers)
+    page = build_explorer(library, frame, paper_links=paper_links, papers=papers, output=output)
+    output.finish()
     print(f"Explorer: {page}")
     return 0
 
@@ -145,13 +127,15 @@ def command_excel(args: argparse.Namespace) -> int:
     from results_library.views.excel import build_workbook
 
     library = resolve_library(args)
+    output = Build(library, force=args.force)
     frame, _ = build_catalog(library)
     try:
-        path = build_workbook(library, frame, include_probing=args.include_probing)
+        path = build_workbook(library, frame, include_probing=args.include_probing, output=output)
     except PermissionError as exc:
         print(str(exc), file=sys.stderr)
         return 1
     print(f"Workbook: {path}")
+    output.finish()
     return 0
 
 
@@ -186,32 +170,45 @@ def command_build(args: argparse.Namespace) -> int:
     from results_library.views.site import build_site
 
     library = resolve_library(args)
-    ready, include_papers, paper_links, papers = _papers_for_build(args, library)
+    output = Build(library, force=args.force)
+    ready, include_papers, paper_links, papers = _papers_for_build(args, library, output)
     if not ready:
         return 1
 
     frame, scan = build_catalog(library)
-    paths = write_catalog(frame, library)
-    print(f"Catalog: {len(frame)} result(s) -> {paths['parquet'].name}, {paths['sqlite'].name}")
+    if args.command == "build":
+        paths = write_catalog(frame, library, output=output)
+        print(f"Catalog: {len(frame)} variant(s) -> {paths['parquet'].name}, {paths['sqlite'].name}")
+    else:
+        output.report("Catalog scan")
 
     build_site(
         library,
         frame,
         include_papers=include_papers,
         paper_links=paper_links,
+        output=output,
     )
     print(f"Site:    {library / 'index.html'}  (legacy: {library / 'legacy.html'})")
-    page = build_explorer(library, frame, paper_links=paper_links, papers=papers)
+    page = build_explorer(library, frame, paper_links=paper_links, papers=papers, output=output)
     print(f"Explorer: {page}")
+    if args.command == "site":
+        output.finish()
+        return 0
 
     if not args.no_excel:
         try:
-            workbook = build_workbook(library, frame, include_probing=args.include_probing)
+            workbook = build_workbook(
+                library, frame, include_probing=args.include_probing, output=output
+            )
             print(f"Excel:   {workbook.name}")
         except PermissionError as exc:
             print(f"Excel:   skipped ({exc})", file=sys.stderr)
+            output.report("Excel skipped")
 
     issues = lint_library(library, scan)
+    output.report("Lint")
+    output.finish()
     counts = summarise(issues)
     if counts.get("error") or counts.get("warning"):
         print(
@@ -323,7 +320,7 @@ def _bibliography_path(args: argparse.Namespace) -> Optional[Path]:
     return path
 
 
-def _papers_for_build(args: argparse.Namespace, library: Path):
+def _papers_for_build(args: argparse.Namespace, library: Path, output: Build):
     """Build the paper site first when requested.
 
     Returns ``(ready, include_papers, paper_links, papers)``; ``papers`` is the
@@ -344,8 +341,13 @@ def _papers_for_build(args: argparse.Namespace, library: Path):
     from paper_storage.build import build_papers, read_papers
 
     # Refreshing only the explorer reads papers but leaves paper-site/ alone.
-    build = read_papers if getattr(args, "explorer_only", False) else build_papers
-    result = build(library, bibliography=_bibliography_path(args))
+    if args.command == "explorer":
+        result = read_papers(library, bibliography=_bibliography_path(args))
+        output.report("Paper data")
+    else:
+        result = build_papers(
+            library, bibliography=_bibliography_path(args), output=output, with_calculations=True
+        )
     for issue in result.issues:
         print(f"  {issue}")
     if not result.ok:
@@ -354,7 +356,7 @@ def _papers_for_build(args: argparse.Namespace, library: Path):
             file=sys.stderr,
         )
         return False, False, None, None
-    if not getattr(args, "explorer_only", False):
+    if args.command != "explorer":
         print(f"Papers:  {result.site / 'index.html'}")
     return True, True, result.links, result.explorer
 
@@ -428,7 +430,7 @@ def build_parser() -> argparse.ArgumentParser:
         "site", help="rebuild the static HTML site and the explorer", parents=[shared]
     )
     _add_paper_flags(site)
-    site.set_defaults(func=command_site)
+    site.set_defaults(func=command_build)
 
     explorer = subparsers.add_parser(
         "explorer",
@@ -447,6 +449,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="include exploratory results",
     )
     excel.set_defaults(func=command_excel)
+
+    for command in (everything, catalog, site, explorer, excel):
+        command.add_argument("--force", action="store_true", help="rewrite even unchanged outputs")
 
     lint = subparsers.add_parser(
         "lint", help="check the library for inconsistencies", parents=[shared]

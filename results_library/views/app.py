@@ -11,15 +11,12 @@ Python decides everything that needs a rule or the library on disk: which
 result heads each family, the links into bundles and ``sources/``, the LaTeX
 strings. The browser only groups, filters, and draws.
 
-Rebuilt from scratch every time, like the classic site.
+Rendered in full, published only when changed.
 """
 
 from __future__ import annotations
 
 import json
-import shutil
-import time
-from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 
@@ -44,6 +41,7 @@ from results_library.views.site import (
     _homega_detail_rows,
     _format_number,
     _library_files,
+    _lineage_counts,
     _ordered_plot_stems,
     _plot_caption,
     _plot_csv,
@@ -55,6 +53,7 @@ from results_library.views.site import (
 from results_schema.labels import axis_latex, axis_unicode
 from results_schema.nuclides import nucleus_sort_key, parse_nuclide
 from results_schema.slugs import normalize_lineage
+from storage_publish import Build
 
 EXPLORER_PAGE = "explorer.html"
 EXPLORER_DIRNAME = "explorer"
@@ -405,7 +404,6 @@ def explorer_data(
     ]
 
     return {
-        "generated": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "headline_order": list(HEADLINE_SELECTION_ORDER),
         "with_papers": paper_links is not None,
         "papers": dict(papers) if papers is not None else None,
@@ -454,30 +452,13 @@ def _export_state_extrapolation(record: Mapping[str, Any]) -> Dict[str, Any]:
     return out
 
 
-def _copy_tree(source: Path, target: Path) -> None:
-    files = [path for path in sorted(source.rglob("*")) if path.is_file()]
-    last_error: Optional[OSError] = None
-    for attempt in range(6):
-        try:
-            # Drive can finish deleting the old folder after it is recreated.
-            target.mkdir(parents=True, exist_ok=True)
-            for item in files:
-                dest = target / item.relative_to(source)
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_bytes(item.read_bytes())
-            return
-        except OSError as exc:
-            last_error = exc
-            time.sleep(0.4 * (attempt + 1))
-    raise RuntimeError(f"Could not copy explorer assets to {target}") from last_error
-
-
 def build_explorer(
     library_root: Path,
     catalog: Optional[pd.DataFrame] = None,
     *,
     paper_links: Optional[Mapping[str, List[Mapping[str, Any]]]] = None,
     papers: Optional[Mapping[str, Any]] = None,
+    output: Build | None = None,
 ) -> Path:
     """Write ``explorer.html`` and ``explorer/`` and return the page path."""
     library_root = Path(library_root)
@@ -488,19 +469,21 @@ def build_explorer(
 
     here = Path(__file__).parent
     target = library_root / EXPLORER_DIRNAME
-    if target.exists():
-        shutil.rmtree(target, ignore_errors=True)
+    build = output or Build(library_root)
     assets = here / "explorer_assets"
-    _copy_tree(assets / "app", target)
-    _copy_tree(here / "assets" / "katex", target / "katex")
+    build.assets(assets / "app", target)
+    build.assets(here / "assets" / "katex", target / "katex")
 
     data = explorer_data(library_root, catalog, paper_links=paper_links, papers=papers)
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     # A stray "</script>" inside a note would end an inline script; the data
     # file is loaded by src, but escape it anyway so the file stays inert.
     payload = payload.replace("</", "<\\/")
-    (target / DATA_FILENAME).write_text(f"window.CATALOG = {payload};\n", encoding="utf-8")
+    build.text(target / DATA_FILENAME, f"window.CATALOG = {payload};\n")
 
     page = library_root / EXPLORER_PAGE
-    page.write_bytes((assets / EXPLORER_PAGE).read_bytes())
+    build.files[page] = (assets / EXPLORER_PAGE).read_bytes()
+    build.publish("Explorer", tree=EXPLORER_DIRNAME, counts=_lineage_counts(data["rows"]))
+    if output is None:
+        build.finish()
     return page

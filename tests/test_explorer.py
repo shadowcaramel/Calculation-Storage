@@ -257,13 +257,13 @@ class TestDataFile:
         assert not (library / "paper-site").exists()
         assert _read_catalog(library)["papers"] == {"papers": [], "issues": []}
 
-    def test_rebuild_replaces_the_folder(self, library):
+    def test_rebuild_preserves_unowned_files(self, library):
         frame, _ = build_catalog(library)
         build_explorer(library, frame)
         stray = library / EXPLORER_DIRNAME / "stale.js"
         stray.write_text("old", encoding="utf-8")
         build_explorer(library, frame)
-        assert not stray.exists()
+        assert stray.read_text(encoding="utf-8") == "old"
 
     def test_cli_build_writes_explorer(self, library):
         pytest.importorskip("jinja2")

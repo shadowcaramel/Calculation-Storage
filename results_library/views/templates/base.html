@@ -119,9 +119,10 @@
 {% block content %}{% endblock %}
 </main>
 <footer>
-  <p>Generated {{ generated_at }}{% if lineage_counts %} · {{ lineage_counts.modern | default(0) }} modern · {{ lineage_counts.legacy | default(0) }} legacy{% endif %}.
+  <p><span data-build="site"></span>
      Rebuild with <code>python -m results_library.cli build</code>.</p>
 </footer>
+<script src="{{ build_info }}"></script>
 <script src="{{ root }}assets/app.js"></script>
 {# app.js typesets on DOMContentLoaded, which is after this file has run. #}
 <script src="{{ root }}assets/katex/katex.min.js"></script>

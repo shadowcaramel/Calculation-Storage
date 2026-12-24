@@ -19,7 +19,9 @@ import configparser
 import json
 import logging
 import sqlite3
+import tempfile
 import tomllib
+from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
@@ -29,6 +31,7 @@ import pandas as pd
 from results_library.annotations import load_annotations, merge_annotation
 from results_library.migrations import apply_migrations
 from results_schema.slugs import DEFAULT_LINEAGE, LINEAGES, lineage_prefix, normalize_lineage
+from storage_publish import Build
 
 logger = logging.getLogger(__name__)
 
@@ -638,7 +641,7 @@ def write_sqlite(frame: pd.DataFrame, library_root: Path) -> Path:
     if path.exists():
         path.unlink()
 
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         if frame.empty:
             connection.execute(
                 f"CREATE TABLE {CATALOG_TABLE} (id TEXT PRIMARY KEY)"
@@ -665,12 +668,19 @@ def write_sqlite(frame: pd.DataFrame, library_root: Path) -> Path:
     return path
 
 
-def write_catalog(frame: pd.DataFrame, library_root: Path) -> Dict[str, Path]:
-    """Write both catalog forms and return their paths."""
-    return {
-        "parquet": write_parquet(frame, library_root),
-        "sqlite": write_sqlite(frame, library_root),
-    }
+def write_catalog(
+    frame: pd.DataFrame, library_root: Path, *, output: Build | None = None,
+) -> Dict[str, Path]:
+    """Keep SQLite journals local and never unlink the live catalog first."""
+    build = output or Build(library_root)
+    paths = {}
+    with tempfile.TemporaryDirectory() as folder:
+        for kind, writer in (("parquet", write_parquet), ("sqlite", write_sqlite)):
+            rendered = writer(frame, Path(folder))
+            paths[kind] = Path(library_root) / rendered.name
+            build.files[paths[kind]] = rendered.read_bytes()
+    build.publish("Catalog")
+    return paths
 
 
 def load_catalog(library_root: Path) -> pd.DataFrame:

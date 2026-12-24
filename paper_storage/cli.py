@@ -17,6 +17,8 @@ import sys
 from pathlib import Path
 from typing import Optional
 
+from storage_publish import Build
+
 ENV_LIBRARY = "RESULTS_LIBRARY"
 ENV_BIBLIOGRAPHY = "PAPER_BIBLIOGRAPHY"
 
@@ -51,13 +53,15 @@ def command_build(args: argparse.Namespace) -> int:
     from paper_storage.build import build_papers
 
     library = resolve_library(args)
-    result = build_papers(library, bibliography=resolve_bibliography(args))
+    output = Build(library, force=args.force)
+    result = build_papers(library, bibliography=resolve_bibliography(args), output=output)
     for issue in result.issues:
         print(f"  {issue}")
     if not result.ok:
         print("Paper storage build failed.", file=sys.stderr)
         return 1
     print(f"Papers: {result.site / 'index.html'}")
+    output.finish()
     return 0
 
 
@@ -77,6 +81,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
     build = subparsers.add_parser("build", help="write the paper site", parents=[shared])
+    build.add_argument("--force", action="store_true", help="rewrite even unchanged outputs")
     build.set_defaults(func=command_build)
     return parser
 

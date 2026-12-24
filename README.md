@@ -29,7 +29,9 @@ SHARED LIBRARY (light, synced, not git)
   site/index.html             GENERATED
   site/legacy.html            GENERATED
   calculation_results.xlsx    GENERATED
-  README.txt                  COPIED from git on each site build
+  README.txt                  COPIED from git when changed
+  build-info.js               GENERATED footer dates and result counts
+  .storage-*.json             GENERATED publication manifests
 ```
 
 Bundles, `sources/`, `annotations.toml`, `comparisons.toml`, and the comparison
@@ -145,9 +147,34 @@ then the newest run. The order is `HEADLINE_SELECTION_ORDER` in
 python -m results_library.cli build --library "G:/Shared drives/Calculation results/Calculation storage"
 ```
 
-That rebuilds the catalog, the site, and the workbook **from scratch**. There is
-no incremental state, so a rebuild is always safe and takes seconds for a few
-thousand results. Open `index.html` in the library folder afterwards.
+Wait for pipeline capture to finish and check the **Result bundles** written
+and skipped counts first. Capture does not rebuild the library. Don't start
+a build during capture or another build: readers could see a partial run.
+Use the [paper-enabled command](#paper-storage) to publish all views together.
+For a quick Explorer refresh after capture, run `catalog` first, then
+`explorer --with-papers` as above. This leaves the classic pages, workbook
+and separate paper site untouched and skips full lint.
+
+Every build renders the requested views, but only changed files are replaced.
+The first run after this update changes all page footers. Subsequent runs
+show stage times and counts of written, unchanged and removed outputs
+(excluding internal manifests and temporary files). Open `index.html`
+locally and check `legacy.html` and `explorer.html` too. A **result** in the
+footer is one row on that lineage's main index before filters: per family,
+prefer `final` and unnamed selections, otherwise `all_models`, otherwise all
+rows. Explorer also reports all stored variants, including diagnostics.
+
+Keep `build-info.js` beside the entry pages. Each view reads its own build
+time there via a local script, without a server. The workbook keeps its last
+content-change time. The `.storage-*.json` manifests cache generated hashes,
+file sizes and modification times. Missing or changed files are checked
+against rendered bytes. After interruption rerun the same command: pending
+records help recover unfinished writes. Only obsolete generated files whose
+contents still match a recorded hash are removed. If ownership records are
+lost or corrupt, the build compares existing files directly and leaves
+unrecognized files alone. Add `--force` to rewrite every requested output
+if timestamps are unreliable, a restore preserved size and modification time,
+or you need a clean verification pass. It does not clear folders.
 
 To avoid retyping the path, set it once:
 
@@ -166,9 +193,10 @@ python -m results_library.cli build --config "G:/My Drive/!ML/2026 rework/config
 
 | Command | Does |
 | --- | --- |
-| `build` | catalog + site + workbook (use this) |
+| `build` | catalog + classic site + Explorer + workbook + lint |
 | `catalog` | just `catalog.parquet` and `catalog.db` |
-| `site` | just the static HTML site |
+| `site` | rescan bundles, publish the classic site and Explorer |
+| `explorer` | just Explorer from the existing Parquet catalog |
 | `excel` | just the workbook |
 | `lint` | check the library for inconsistencies |
 | `serve` | live filterable UI via Datasette (`pip install datasette`) |
