@@ -5,6 +5,13 @@ The default is a dry run: nothing in the library or on the pipeline output
 drive is written. ``--write`` adds only that field, and only after the
 caller has a backup.
 
+``--run-stamp`` limits both the scan and the write to records whose id,
+path, or ``provenance.run_dir`` contains that stamp. Repeat the flag to
+select more than one stamp. A limited ``--write`` still uses the count
+guard, applied to the selection: pass ``--expect-modern`` and
+``--expect-legacy`` for that selection. With no stamp, the guard stays
+229 modern recoverable and 549 legacy unchanged.
+
 Sources, in order:
 1. ``selected_data.parquet`` (or train/validation tables) under a matching
    run directory on the pipeline output drive.
@@ -22,13 +29,32 @@ import sys
 import tomllib
 from collections import Counter
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Sequence
 
 import pandas as pd
 
 DEFAULT_LIBRARY = Path(r"G:/Shared drives/Calculation results/Calculation storage")
 DEFAULT_OUTPUTS = Path(r"T:/ML output 2026 rework")
 DEFAULT_PIPELINE = Path(r"G:/My Drive/!ML/2026 rework")
+DEFAULT_EXPECT_MODERN = 229
+DEFAULT_EXPECT_LEGACY = 549
+
+
+def _matches_run_stamps(
+    record: Dict[str, Any],
+    path: Path,
+    run_stamps: Optional[Sequence[str]],
+) -> bool:
+    """Return True when no stamp filter is set, or the record matches one."""
+    if not run_stamps:
+        return True
+    provenance = record.get("provenance") or {}
+    haystacks = (
+        str(record.get("id") or ""),
+        str(path),
+        str(provenance.get("run_dir") or ""),
+    )
+    return any(stamp in text for stamp in run_stamps for text in haystacks)
 
 
 def _index_runs(outputs: Path) -> Dict[str, list[Path]]:
@@ -106,6 +132,7 @@ def survey(
     library: Path,
     outputs: Path,
     pipeline_root: Path,
+    run_stamps: Optional[Sequence[str]] = None,
 ) -> Dict[str, Any]:
     DataSelector, selected_homega_range = _load_pipeline_selector(pipeline_root)
     runs = _index_runs(outputs)
@@ -116,9 +143,12 @@ def survey(
         "unresolved": [],
     }
 
-    records = list((library / "bundles").rglob("result.json"))
-    for path in records:
+    records = []
+    for path in (library / "bundles").rglob("result.json"):
         record = json.loads(path.read_text(encoding="utf-8"))
+        if _matches_run_stamps(record, path, run_stamps):
+            records.append((path, record))
+    for path, record in records:
         lineage = str(record.get("lineage") or "modern")
         counts[f"{lineage}_total"] += 1
         if record.get("selected_homega"):
@@ -180,6 +210,7 @@ def survey(
     return {
         "library": str(library),
         "outputs": str(outputs),
+        "run_stamps": list(run_stamps) if run_stamps else [],
         "records": len(records),
         "counts": dict(counts),
         "examples": examples,
@@ -225,8 +256,9 @@ def plan(
     library: Path,
     outputs: Path,
     pipeline_root: Path,
+    run_stamps: Optional[Sequence[str]] = None,
 ) -> Dict[str, Any]:
-    """Measure every modern record and compare replay with the T:\\ tables."""
+    """Measure selected modern records and compare replay with the T:\\ tables."""
     DataSelector, selected_homega_range = _load_pipeline_selector(pipeline_root)
     runs = _index_runs(outputs)
     items: List[Dict[str, Any]] = []
@@ -236,6 +268,8 @@ def plan(
 
     for path in sorted((library / "bundles").rglob("result.json")):
         record = json.loads(path.read_text(encoding="utf-8"))
+        if not _matches_run_stamps(record, path, run_stamps):
+            continue
         lineage = str(record.get("lineage") or "modern")
         counts[f"{lineage}_total"] += 1
         if lineage != "modern":
@@ -313,6 +347,7 @@ def plan(
         "items": items,
         "replay_mismatches": replay_mismatches,
         "outside": outside,
+        "run_stamps": list(run_stamps) if run_stamps else [],
     }
 
 
@@ -387,22 +422,64 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
         action="store_true",
         help="compare T: tables with replay and check bounds",
     )
+    parser.add_argument(
+        "--run-stamp",
+        action="append",
+        default=[],
+        dest="run_stamps",
+        help="limit the scan and write to records matching this stamp; repeatable",
+    )
+    parser.add_argument(
+        "--expect-modern",
+        type=int,
+        default=None,
+        help="required with --write and --run-stamp: recoverable modern count for the selection",
+    )
+    parser.add_argument(
+        "--expect-legacy",
+        type=int,
+        default=None,
+        help="required with --write and --run-stamp: legacy count for the selection",
+    )
     args = parser.parse_args(list(argv) if argv is not None else None)
+    run_stamps = args.run_stamps or None
     if args.plan or args.write:
-        report = plan(args.library, args.outputs, args.pipeline)
+        report = plan(args.library, args.outputs, args.pipeline, run_stamps=run_stamps)
         summary = {
             "counts": report["counts"],
+            "run_stamps": report["run_stamps"],
             "replay_mismatches": report["replay_mismatches"][:10],
             "outside": report["outside"][:10],
             "n_replay_mismatches": len(report["replay_mismatches"]),
             "n_outside": len(report["outside"]),
+            "n_items": len(report["items"]),
         }
         print(json.dumps(summary, indent=2, ensure_ascii=False))
         if not args.write:
             return 0
         counts = report["counts"]
-        if counts.get("modern_recoverable") != 229 or counts.get("legacy_unchanged") != 549:
-            print("Refusing to write: counts are not 229 modern / 549 legacy.", file=sys.stderr)
+        if run_stamps:
+            if args.expect_modern is None or args.expect_legacy is None:
+                print(
+                    "Refusing to write: a limited selection needs "
+                    "--expect-modern and --expect-legacy.",
+                    file=sys.stderr,
+                )
+                return 2
+            expect_modern = args.expect_modern
+            expect_legacy = args.expect_legacy
+        else:
+            expect_modern = DEFAULT_EXPECT_MODERN
+            expect_legacy = DEFAULT_EXPECT_LEGACY
+        if (
+            counts.get("modern_recoverable", 0) != expect_modern
+            or counts.get("legacy_unchanged", 0) != expect_legacy
+        ):
+            print(
+                "Refusing to write: counts are not "
+                f"{expect_modern} modern / {expect_legacy} legacy.",
+                file=sys.stderr,
+            )
             return 2
         if report["replay_mismatches"] or report["outside"] or counts.get("modern_unresolved"):
             print("Refusing to write: replay mismatch, outside bounds, or unresolved modern.", file=sys.stderr)
@@ -419,7 +496,9 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
                 unchanged += 1
         print(json.dumps({"written": written, "unchanged": unchanged}, indent=2))
         return 0
-    report = survey(args.library, args.outputs, args.pipeline)
+    report = survey(
+        args.library, args.outputs, args.pipeline, run_stamps=run_stamps
+    )
     print(json.dumps(report, indent=2, ensure_ascii=False))
     return 0
 
