@@ -348,7 +348,8 @@
 
   function famRow(f) {
     var h = f.head;
-    return '<a class="famrow" href="' + route(state.lib, "f", f.key) + '">' +
+    var picked = state.jumpState && h.state_slug === state.jumpState ? " picked" : "";
+    return '<a class="famrow' + picked + '" data-state-slug="' + esc(h.state_slug || "") + '" href="' + route(state.lib, "f", f.key) + '">' +
       '<div><div class="obs">' + nucHtml(f.nucleus) + " " + obsTex(h) + (h.units ? ' <span class="hint">' + esc(units(h.units)) + "</span>" : "") + '</div><div class="meta">' + stateTex(h) + (h.reference_nucleus ? " · vs " + nucHtml(h.reference_nucleus) : "") + "</div></div>" +
       '<div class="chips">' + f.potentials.map(function (p) { return '<span class="tag">' + esc(p) + "</span>"; }).join("") + "</div>" +
       '<div><div class="val">' + valTex(h) + '</div><div class="meta"><span class="dot st-' + h.status + '"></span> ' + esc(setLabel(h)) + " · " + nmaxTex() + " " + win(h.nmax) + "</div></div>" +
@@ -522,7 +523,7 @@
       states.sort(function (a, b) { return a.level && b.level ? (a.level.J2 - b.level.J2) || (a.level.n - b.level.n) : 0; });
       var target = g.fams.length === 1 ? route(lib, "f", g.fams[0]) : route(lib, "n", g.nucleus);
       var stateBits = states.map(function (r) {
-        return '<a class="run-state" href="' + stateRunTarget(lib, g, r) + '" title="' + esc(r.state_label) + '">' + stateHtml(r) + "</a>";
+        return '<a class="run-state" data-state-slug="' + esc(r.state_slug || "") + '" href="' + stateRunTarget(lib, g, r) + '" title="' + esc(r.state_label) + '">' + stateHtml(r) + "</a>";
       }).join(", ");
       return '<div class="run"><a class="d" href="' + target + '">' + esc(g.label) + '</a><a class="nuc" href="' + target + '">' + nucHtml(g.nucleus) + '</a><span class="w">' + obs.join(", ") + ' <span class="hint">· ' + stateBits + '</span></span><a class="c" href="' + target + '">' + plural(g.fams.length, "family", "families") + "</a></div>";
     }).join("");
@@ -545,7 +546,7 @@
       h += pots.map(function (p) { return '<button type="button" class="chip" data-pot="' + esc(p) + '" aria-pressed="' + (state.pot === p) + '">' + esc(p) + "</button>"; }).join("") + "</div>";
     }
     h += "</div>" + matrix(state.lib) + "</section>";
-    h += '<section class="panel"><div class="panel-h"><h2>Most recent runs</h2><span class="hint">One line per day and nucleus. Click a state to open it.</span></div><div class="runs">' + recentRuns(state.lib, 8) + "</div></section></div>";
+    h += '<section class="panel"><div class="panel-h"><h2>Most recent runs</h2><span class="hint">One line per day and nucleus.</span></div><div class="runs">' + recentRuns(state.lib, 8) + "</div></section></div>";
     $("main").innerHTML = h + libFooter(state.lib);
   }
 
@@ -884,7 +885,11 @@
       var byState = {}, order = [];
       fams.forEach(function (f) { var k = f.head.state_label; if (!byState[k]) { byState[k] = []; order.push(k); } byState[k].push(f); });
       h += '<div class="panel fams">';
-      order.forEach(function (k) { h += '<div class="statedivider" data-state-slug="' + esc(byState[k][0].head.state_slug || "") + '">' + stateTex(byState[k][0].head) + "</div>" + byState[k].map(famRow).join(""); });
+      order.forEach(function (k) {
+        var slug = byState[k][0].head.state_slug || "";
+        var picked = state.jumpState && slug === state.jumpState ? " picked" : "";
+        h += '<div class="statedivider' + picked + '" data-state-slug="' + esc(slug) + '"' + (picked ? ' aria-current="true"' : "") + ">" + stateTex(byState[k][0].head) + "</div>" + byState[k].map(famRow).join("");
+      });
       h += "</div>";
     }
     var other = state.lib === "legacy" ? "modern" : "legacy";
@@ -1078,7 +1083,7 @@
     var h = f.head, label = nucHtml(f.nucleus);
 
     var o = '<div class="stack"><div><div class="crumbs"><a href="' + route(state.lib) + '">' + libName(state.lib) + '</a><span>/</span><a href="' + route(state.lib, "n", f.nucleus) + '">' + label + "</a><span>/</span><span>" + obsTex(h) + "</span></div>";
-    o += "<h1>" + label + " " + stateTex(h) + " " + obsTex(h) + "</h1></div>";
+    o += "<h1>" + label + " " + (state.jumpState && h.state_slug === state.jumpState ? '<span class="picked">' + stateTex(h) + "</span>" : stateTex(h)) + " " + obsTex(h) + "</h1></div>";
 
     o += '<div class="panel"><div class="headline"><div class="bar"></div><div class="body-h"><div class="eyebrow">Headline value</div><div class="bigval" style="margin-top:10px">' + valTex(h) + "<small>" + esc(units(h.units)) + '</small></div><p class="rule" style="margin-top:10px"><span class="dot st-' + h.status + '"></span> ' + esc(h.status) + " · " + esc(setLabel(h)) + " · " + nmaxTex() + " " + win(h.nmax) + (h.potential ? " · " + esc(h.potential) : "") + " · " + esc(h.run_date_label) + '</p></div><div class="act"><a class="btn primary" href="' + route(state.lib, "r", h.id) + '">Open</a></div></div>';
     o += '<div class="panel-b" style="border-top:1px solid var(--hair)"><p class="rule">' + (h.pinned ? "Pinned with <code>headline = true</code> in annotations.toml." : "Picked by rule: published first, then the selection set in this order: " + CAT.headline_order.map(esc).join(" › ") + ", then the newest run. Add <code>headline = true</code> to a result in annotations.toml to pin a different one.") + "</p></div></div>";
@@ -1481,8 +1486,19 @@
     var kind = parts[1], key = decode(parts.slice(2).join("/"));
     state.lib = lastLib = lib;
     if (kind === "search") { state.view = "search"; state.search = parseSearch(parts.slice(2).join("/")); lastSearch[lib] = location.hash; return; }
-    if (kind === "n" && parts[2]) { state.nuc = decode(parts[2]); if (parts[3]) state.jumpState = decode(parts.slice(3).join("/")); }
-    else if (kind === "f" && key) { var f = family(lib, key); state.fam = key; state.nuc = f ? f.nucleus : null; }
+    if (kind === "n" && parts[2]) {
+      state.nuc = decode(parts[2]);
+      if (parts[3]) state.jumpState = decode(parts.slice(3).join("/"));
+      try { sessionStorage.removeItem("explorer-picked-state"); } catch (err) { /* file:// pages can block storage */ }
+    }
+    else if (kind === "f" && key) {
+      var f = family(lib, key); state.fam = key; state.nuc = f ? f.nucleus : null;
+      try {
+        var picked = sessionStorage.getItem("explorer-picked-state");
+        if (picked && f && f.head.state_slug === picked) state.jumpState = picked;
+        sessionStorage.removeItem("explorer-picked-state");
+      } catch (err) { /* file:// pages can block storage */ }
+    }
     else if (kind === "r" && BY_ID[key]) { var r = BY_ID[key]; state.lib = r.lineage; state.sel = key; state.fam = r.family; state.nuc = r.nucleus; }
   }
 
@@ -1526,6 +1542,10 @@
   // ---- events ----------------------------------------------------------
 
   document.addEventListener("click", function (event) {
+    var runState = event.target.closest("a.run-state");
+    if (runState) {
+      try { sessionStorage.setItem("explorer-picked-state", runState.getAttribute("data-state-slug") || ""); } catch (err) { /* file:// pages can block storage */ }
+    }
     var scrollTo = event.target.closest("[data-scroll]");
     if (scrollTo) {
       var target = $(scrollTo.getAttribute("data-scroll"));

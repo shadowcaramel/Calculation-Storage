@@ -172,6 +172,8 @@ class TestDataFile:
         assert "Latest results" in explorer_js
         assert "setNameShort" in explorer_js
         assert "run-state" in explorer_js
+        assert "statedivider" in explorer_js
+        assert "explorer-picked-state" in explorer_js
         assert data["label_tex"][data["axes"]["Nmax"]["label"]] == "N_{\\max}"
 
         he6 = [r for r in data["rows"] if r["nucleus"] == "6He"]
