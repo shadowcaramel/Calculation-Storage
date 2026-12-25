@@ -725,7 +725,7 @@
     var lo = 0, hi = 0;
     lv.forEach(function (f) { var r = f.head; lo = Math.min(lo, r.median - (r.err_low || 0)); hi = Math.max(hi, r.median + (r.err_high || 0)); });
     var span = (hi - lo) || 1; hi += span * 0.05; lo -= span * 0.02;
-    var colW = 84, L = 44, T = 30, PH = 420, B = 12, W = L + cols.length * colW + 8, H = T + PH + B;
+    var colW = 84, L = 48, T = 30, PH = 420, B = 28, W = L + cols.length * colW + 8, H = T + PH + B;
     var y = function (e) { return T + (hi - e) / (hi - lo) * PH; };
     var s = '<svg class="lscheme" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Level scheme: ' + plural(lv.length, "state", "states") + ' by excitation energy">';
     var t = niceTicks(lo, hi, 7);
