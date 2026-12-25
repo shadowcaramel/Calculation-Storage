@@ -476,24 +476,6 @@
     return h + "</tbody></table></div>";
   }
 
-  // Newest headline results, one row each, so a click opens that result.
-  function latestResults(lib, limit) {
-    var rows = libRows(lib).filter(function (r) {
-      return r.headline && (!state.pot || r.potential === state.pot);
-    });
-    rows.sort(function (a, b) {
-      return String(b.run_datetime || "").localeCompare(String(a.run_datetime || "")) || nucOrder(a.nucleus, b.nucleus) || String(a.family).localeCompare(String(b.family));
-    });
-    return '<div class="tablewrap"><table class="latest"><thead><tr><th>Date</th><th>Nucleus</th><th>State</th><th>Observable</th><th>Value</th></tr></thead><tbody>' +
-      rows.slice(0, limit).map(function (r) {
-        return '<tr><td class="d"><a href="' + resultRoute(r.id) + '">' + esc(r.run_date_label || "") + "</a></td>" +
-          '<td class="nuc"><a href="' + resultRoute(r.id) + '">' + nucHtml(r.nucleus) + "</a></td>" +
-          '<td><a href="' + resultRoute(r.id) + '">' + stateHtml(r) + "</a></td>" +
-          '<td><a href="' + resultRoute(r.id) + '">' + obsTex(r) + (r.units ? ' <span class="hint">' + esc(units(r.units)) + "</span>" : "") + "</a></td>" +
-          '<td class="val"><a href="' + resultRoute(r.id) + '"><span class="dot st-' + esc(r.status) + '" title="' + esc(r.status) + '"></span>' + valTex(r) + "</a></td></tr>";
-      }).join("") + "</tbody></table></div>";
-  }
-
   function stateRunTarget(lib, g, head) {
     var fams = g.fams.filter(function (key) {
       var f = family(lib, key);
@@ -538,15 +520,14 @@
     if (!rows.length) return ($("main").innerHTML = h + '<p class="empty">No ' + state.lib + " results yet.</p></div>");
     var pots = uniq(rows.map(function (r) { return r.potential; })).sort();
     if (pots.indexOf(state.pot) < 0) state.pot = null;
-    h += '<section class="panel"><div class="panel-h"><h2>Latest results</h2><span class="hint">Newest headline result of each family. Click a row to open it.</span></div>' + latestResults(state.lib, 12) + "</section>";
+    h += '<section class="panel"><div class="panel-h"><h2>Most recent runs</h2><span class="hint">One line per day and nucleus.</span></div><div class="runs">' + recentRuns(state.lib, 8) + "</div></section>";
     h += '<section class="panel"><div class="panel-h"><h2>Results at a glance</h2><span class="hint">The headline value of each family. Where a nucleus has several states, the cell shows them together.</span>';
     if (pots.length > 1) {
       h += '<span class="spacer"></span><div class="chips" role="group" aria-label="Potential"><span class="eyebrow">Potential</span>';
       h += '<button type="button" class="chip" data-pot=""' + ' aria-pressed="' + !state.pot + '">All</button>';
       h += pots.map(function (p) { return '<button type="button" class="chip" data-pot="' + esc(p) + '" aria-pressed="' + (state.pot === p) + '">' + esc(p) + "</button>"; }).join("") + "</div>";
     }
-    h += "</div>" + matrix(state.lib) + "</section>";
-    h += '<section class="panel"><div class="panel-h"><h2>Most recent runs</h2><span class="hint">One line per day and nucleus.</span></div><div class="runs">' + recentRuns(state.lib, 8) + "</div></section></div>";
+    h += "</div>" + matrix(state.lib) + "</section></div>";
     $("main").innerHTML = h + libFooter(state.lib);
   }
 

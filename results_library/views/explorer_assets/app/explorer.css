@@ -314,18 +314,6 @@ table.states { border-collapse: collapse; width: max-content; min-width: 100%; f
 .srow .n { text-align: right; font: 600 13px var(--display); font-variant-numeric: tabular-nums; }
 .srow .d { text-align: right; color: var(--muted); font-size: 13px; }
 
-/* Latest results: newest headline rows, each opening that result. */
-.latest { width: 100%; border-collapse: collapse; }
-.latest th { text-align: left; font: 700 10.5px/1.2 var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); padding: 10px 12px 8px; border-bottom: 2px solid var(--rule); }
-.latest td { padding: 8px 12px; border-top: 1px solid var(--hair); vertical-align: baseline; }
-.latest tbody tr:hover { background: var(--sunk); }
-.latest a { color: var(--ink); text-decoration: none; }
-.latest a:hover { text-decoration: underline; text-decoration-color: var(--acc); text-decoration-thickness: 2px; }
-.latest .d { color: var(--muted); font-size: 13px; white-space: nowrap; }
-.latest .nuc { font: 700 14px var(--display); }
-.latest .val { white-space: nowrap; }
-.latest .val .dot { margin-right: 6px; }
-
 /* Most recent runs: one line per day and nucleus. */
 .run { display: grid; grid-template-columns: 110px 56px minmax(0, 1fr) 100px; gap: 16px; align-items: baseline; padding: 10px 16px; border-top: 1px solid var(--hair); color: var(--ink); text-decoration: none; }
 .runs > .run:first-child { border-top: 0; }

@@ -169,7 +169,8 @@ class TestDataFile:
         assert data["axes"]["hOmega"]["latex"] == "\\hbar\\Omega"
         explorer_js = (library / EXPLORER_DIRNAME / "explorer.js").read_text(encoding="utf-8")
         assert 'hwTex() + " filter"' in explorer_js
-        assert "Latest results" in explorer_js
+        assert "Latest results" not in explorer_js
+        assert "Most recent runs" in explorer_js
         assert "setNameShort" in explorer_js
         assert "run-state" in explorer_js
         assert "statedivider" in explorer_js
