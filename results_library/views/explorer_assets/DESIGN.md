@@ -34,9 +34,11 @@ and line has one job, and nothing is decoration. The tokens live at the top of
 | `--blue` | `#1F4FA0` | `#6F9BFF` | Modern library |
 | `--red` | `#D52B1E` | `#FF6A5C` | Legacy library, superseded |
 | `--yellow` | `#F2B807` | `#FFCB3D` | Papers, the headline value, focus |
+| `--exb` | `#1F6F62` | `#9FD0C4` | Extr. B library |
 
 The active section sets `--acc` (fill) and `--on-acc` (text on that fill):
-blue and red carry paper-coloured text, yellow carries ink.
+blue, red, and Extr. B carry paper-coloured text in light theme; yellow
+carries ink. In dark theme every library fill carries ink.
 
 ## Status marks
 
@@ -81,8 +83,10 @@ monogram is the runner-up.
 ## Components
 
 * **Top bar**: ink band. The brand block starts with the logo (below) at 26 px.
-  The tabs (Modern, Legacy, Papers) are flat blocks; the active one fills with
-  its colour. The brand block is as wide as the rail (`--rail`), so
+  The tabs (Modern, Legacy, Papers, Extr. B) are equal-width flat blocks; the
+  active one fills with its colour. Extr. B uses teal, distinct from the
+  three library primaries; the dark value is the existing series mint.
+  The brand block is as wide as the rail (`--rail`), so
   the line after it continues the rail's border.
 * **Panel**: 2 px ink border, square corners. The header carries a small
   square in the accent colour and an uppercase title.
