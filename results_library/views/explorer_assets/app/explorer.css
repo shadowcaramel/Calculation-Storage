@@ -229,6 +229,7 @@ table.matrix { border-collapse: collapse; width: 100%; min-width: 0; table-layou
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .nucgrid { display: grid; grid-template-columns: fit-content(520px) minmax(0, 1fr); gap: 24px; align-items: start; }
 .nucgrid .tablewrap { overflow: visible; }
+.nucgrid .panel-b.tablewrap { padding-bottom: 28px; }
 .lscheme { display: block; overflow: visible; margin: 0 auto; width: 100%; height: auto; max-width: 100%; }
 @container explorer-main (max-width: 1760px) {
   .nucgrid { grid-template-columns: minmax(0, 1fr); }
