@@ -34,7 +34,7 @@
       {% for status in statuses %}<option value="{{ status }}">{{ status }}</option>{% endfor %}
     </select>
   </label>
-  <label title="Exploratory runs are kept but hidden once anything has been promoted">
+  <label title="Exploratory runs are shown by default; check to hide them">
     <input type="checkbox" id="hide-probing"{% if hide_probing %} checked{% endif %}> hide probing
   </label>
   <span id="row-count" class="count"></span>

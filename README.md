@@ -231,8 +231,8 @@ headline = true              # optional: this result heads its family in the exp
 result was or was not interesting, which is the first thing forgotten and the
 main reason keeping probing runs is worth anything.
 
-The site hides `probing` results by default, and the workbook omits them unless
-you pass `--include-probing`.
+The site shows `probing` results by default; check “hide probing” to hide them.
+The workbook omits them unless you pass `--include-probing`.
 
 When more than one selection set was captured for the same trained ensemble
 (same run, family, potential, and training bounds), the **detail** and nucleus
