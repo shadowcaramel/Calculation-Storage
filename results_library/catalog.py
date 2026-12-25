@@ -86,6 +86,7 @@ class ScannedRecord:
 class ScanResult:
     records: List[ScannedRecord] = field(default_factory=list)
     unreadable: List[str] = field(default_factory=list)
+    omitted_pre_outlier: List[str] = field(default_factory=list)
 
 
 def scan_bundles(library_root: Path) -> ScanResult:
@@ -591,6 +592,64 @@ def flatten_record(
     return row
 
 
+def _catalog_list(value: Any) -> List[str]:
+    """Split a catalog list field that was joined with :data:`LIST_SEPARATOR`."""
+    if value is None:
+        return []
+    if isinstance(value, float) and value != value:
+        return []
+    if isinstance(value, (list, tuple)):
+        return [str(part).strip() for part in value if str(part).strip()]
+    text = str(value).strip()
+    if not text or text.lower() == "nan":
+        return []
+    return [part.strip() for part in text.split(LIST_SEPARATOR) if part.strip()]
+
+
+def _optional_int(value: Any) -> Optional[int]:
+    if value is None:
+        return None
+    if isinstance(value, float) and value != value:
+        return None
+    text = str(value).strip()
+    if not text or text.lower() == "nan":
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def is_unpublished_pre_outlier_selection(row: Mapping[str, Any]) -> bool:
+    """True for a leftover 17C Eabs/Eexc set that is only the pre-outlier cut.
+
+    ``all_passed_<output>`` is the physics cut before the boxplot outlier
+    filter. ``final`` uses ``all_passed`` after that filter. The pipeline no
+    longer publishes that extra set for a single-output or
+    multi-configuration 17C energy run. Older stored 17C bundles can still
+    carry it. The catalog omits those rows and leaves the bundle files in
+    place. Named diagnostics such as legacy ``final_no_outlier`` stay.
+    """
+    if str(row.get("nucleus") or "").strip() != "17C":
+        return False
+    name = str(row.get("selection_set") or "").strip()
+    if name not in {"Eabs", "Eexc"}:
+        return False
+
+    n_outputs = _optional_int(row.get("n_outputs"))
+    mode = str(row.get("pipeline_mode") or "").strip()
+    if n_outputs is not None:
+        if n_outputs != 1:
+            return False
+    elif mode == "multi_output":
+        return False
+
+    required = _catalog_list(row.get("selection_require_all")) or _catalog_list(
+        row.get("filter_criteria")
+    )
+    return required == [f"all_passed_{name}"]
+
+
 def build_catalog(library_root: Path) -> tuple[pd.DataFrame, ScanResult]:
     """Scan the library and return the catalog table plus the raw scan."""
     library_root = Path(library_root)
@@ -598,7 +657,18 @@ def build_catalog(library_root: Path) -> tuple[pd.DataFrame, ScanResult]:
     annotations = load_annotations(library_root)
 
     rows = [flatten_record(record, library_root, annotations) for record in scan.records]
-    frame = pd.DataFrame(rows)
+    kept = []
+    for row in rows:
+        if is_unpublished_pre_outlier_selection(row):
+            scan.omitted_pre_outlier.append(str(row.get("id") or ""))
+            continue
+        kept.append(row)
+    if scan.omitted_pre_outlier:
+        logger.info(
+            "Omitted %s leftover pre-outlier selection set(s) from the catalog",
+            len(scan.omitted_pre_outlier),
+        )
+    frame = pd.DataFrame(kept)
 
     if not frame.empty:
         # Newest calculation first (time included in run_datetime, hidden in the
