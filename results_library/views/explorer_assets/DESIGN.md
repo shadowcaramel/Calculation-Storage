@@ -81,8 +81,10 @@ monogram is the runner-up.
 ## Components
 
 * **Top bar**: ink band. The brand block starts with the logo (below) at 26 px.
-  The tabs (Modern, Legacy, Papers) are flat blocks; the active one fills with
-  its colour. The brand block is as wide as the rail (`--rail`), so
+  The tabs (Modern, Legacy, Papers, Extr. B) are equal-width flat blocks; the
+  active one fills with its colour. Extr. B uses ink: the three primaries
+  already name the three libraries, and a fourth primary would sit outside
+  this palette. The brand block is as wide as the rail (`--rail`), so
   the line after it continues the rail's border.
 * **Panel**: 2 px ink border, square corners. The header carries a small
   square in the accent colour and an uppercase title.

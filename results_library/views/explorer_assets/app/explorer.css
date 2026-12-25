@@ -100,8 +100,8 @@ body[data-lib="papers"] a { text-decoration-color: var(--yellow); }
 .top { display: flex; align-items: stretch; gap: 0; background: var(--bar); color: var(--on-bar); min-height: 52px; flex-wrap: wrap; }
 .brand { display: flex; align-items: center; gap: 12px; flex: 0 0 var(--rail); box-sizing: border-box; padding: 0 20px; border-right: 2px solid var(--on-bar); font: 800 14px/1 var(--display); letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; color: var(--on-bar); text-decoration: none; }
 .brand .mark { display: block; flex: none; width: 26px; height: 26px; }
-.libs { display: flex; align-items: stretch; }
-.libs button { border: 0; border-right: 2px solid var(--on-bar); background: transparent; color: var(--on-bar); padding: 0 22px; cursor: pointer; font: 700 12px/1 var(--display); letter-spacing: 0.1em; text-transform: uppercase; }
+.libs { display: grid; grid-template-columns: repeat(4, minmax(6.5rem, 1fr)); align-items: stretch; }
+.libs button { border: 0; border-right: 2px solid var(--on-bar); background: transparent; color: var(--on-bar); padding: 0 14px; cursor: pointer; font: 700 12px/1 var(--display); letter-spacing: 0.1em; text-transform: uppercase; }
 .libs button:hover { background: rgba(255, 255, 255, 0.08); }
 .libs button[aria-pressed="true"][data-lib="modern"] { background: var(--blue); color: var(--on-blue); }
 .libs button[aria-pressed="true"][data-lib="legacy"] { background: var(--red); color: var(--on-red); }
@@ -122,7 +122,7 @@ body[data-lib="papers"] a { text-decoration-color: var(--yellow); }
 .body { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); min-height: 0; }
 .body.has-insp { grid-template-columns: var(--rail) minmax(0, 1fr) 420px; }
 .rail { border-right: 2px solid var(--rule); overflow: auto; padding: 18px 16px 32px; display: flex; flex-direction: column; gap: 16px; background: var(--surface); }
-.main { overflow: auto; padding: 28px 32px 40px; min-width: 0; display: flex; flex-direction: column; }
+.main { overflow: auto; padding: 28px 32px 40px; min-width: 0; display: flex; flex-direction: column; container-type: inline-size; container-name: explorer-main; }
 .main > .stack { flex: 1 0 auto; }
 .insp { border-left: 2px solid var(--rule); overflow: auto; background: var(--surface); padding: 20px 20px 40px; }
 
@@ -183,7 +183,7 @@ h3 { font: 700 12px/1.2 var(--display); letter-spacing: 0.08em; text-transform: 
 
 /* Results matrix: nuclei down, observable groups across. Group rules are ink,
    not blue or red, because colour names the library. */
-table.matrix { border-collapse: collapse; width: 100%; min-width: 860px; table-layout: fixed; font-size: 13px; }
+table.matrix { border-collapse: collapse; width: 100%; min-width: 0; table-layout: fixed; font-size: 13px; }
 .matrix col.nuccol { width: 150px; }
 .matrix thead th { text-align: left; font-weight: 600; padding: 0; }
 .matrix .grp th span { display: block; margin: 12px 6px 0; padding-top: 6px; border-top: 4px solid var(--ink); font: 700 10.5px/1.2 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2); }
@@ -226,7 +226,11 @@ table.matrix { border-collapse: collapse; width: 100%; min-width: 860px; table-l
 .seg button:hover { background: var(--sunk); }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .nucgrid { display: grid; grid-template-columns: fit-content(520px) minmax(0, 1fr); gap: 24px; align-items: start; }
-.lscheme { display: block; overflow: visible; margin: 0 auto; }
+.nucgrid .tablewrap { overflow: visible; }
+.lscheme { display: block; overflow: visible; margin: 0 auto; width: 100%; height: auto; max-width: 100%; }
+@container explorer-main (max-width: 1760px) {
+  .nucgrid { grid-template-columns: minmax(0, 1fr); }
+}
 .lscheme .grid line { stroke: var(--hair); }
 .lscheme .axis { stroke: var(--muted); stroke-width: 1.5; }
 .lscheme .gs { stroke: var(--ink); stroke-width: 2; }
@@ -240,7 +244,7 @@ table.matrix { border-collapse: collapse; width: 100%; min-width: 860px; table-l
 .lscheme .lvl:hover .band { fill-opacity: 0.32; }
 .lscheme .lvl:hover text { text-decoration: underline; }
 table.states { border-collapse: collapse; width: 100%; font-size: 13px; }
-.states thead th { text-align: left; padding: 10px 12px; border-bottom: 2px solid var(--rule); font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.states thead th { text-align: left; padding: 10px 12px; border-bottom: 2px solid var(--rule); font-size: 13.5px; font-weight: 600; white-space: nowrap; position: sticky; top: 0; background: var(--surface); z-index: 2; }
 .states thead th:first-child { padding-left: 16px; font: 700 10.5px/1.2 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 .states .u { color: var(--muted); font-weight: 500; font-size: 12px; }
 .states .n { text-align: right; padding-right: 16px; font: 600 12.5px var(--display); font-variant-numeric: tabular-nums; color: var(--ink-2); }
@@ -291,7 +295,7 @@ table.states { border-collapse: collapse; width: 100%; font-size: 13px; }
 .chip.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .chip.on .nuclide, .chip.on .katex { color: inherit; }
 .slist { overflow-x: auto; }
-.srow { display: grid; grid-template-columns: 56px minmax(0, 1.1fr) minmax(0, .9fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.2fr) 60px 92px; gap: 10px; align-items: center; min-width: 820px; min-height: 46px; padding: 6px 16px; box-sizing: border-box; border-top: 1px solid var(--hair); color: var(--ink); text-decoration: none; font-size: 14px; }
+.srow { display: grid; grid-template-columns: 56px minmax(0, 1.1fr) minmax(0, .9fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.2fr) 60px 92px; gap: 10px; align-items: center; min-width: 0; min-height: 46px; padding: 6px 16px; box-sizing: border-box; border-top: 1px solid var(--hair); color: var(--ink); text-decoration: none; font-size: 14px; }
 .srow:hover { background: var(--sunk); }
 .srow.head:hover { background: none; }
 .srow.head { border-top: 0; border-bottom: 2px solid var(--rule); min-height: 0; padding-top: 0; padding-bottom: 0; font-size: 13px; font-weight: 600; }
@@ -396,16 +400,21 @@ a.pap:hover { background: var(--ink); color: var(--paper); }
 /* ensemble table and paper grids */
 .tablewrap { overflow-x: auto; }
 table.pivot { border-collapse: collapse; width: 100%; font-size: 13px; }
-.pivot th { text-align: left; font: 700 10.5px/1.2 var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); padding: 10px 10px 8px; border-bottom: 2px solid var(--rule); white-space: nowrap; vertical-align: bottom; }
+.pivot th { text-align: left; font: 700 10.5px/1.2 var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); padding: 10px 10px 8px; border-bottom: 2px solid var(--rule); white-space: normal; vertical-align: bottom; }
 .pivot th .glyph { margin-right: 6px; }
 .pivot th .katex { text-transform: none; letter-spacing: 0; font-size: 12px; }
 .pivot th[aria-sort] { padding: 0; }
-.sort { border: 0; background: none; padding: 10px 10px 8px; font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; display: inline-flex; gap: 6px; align-items: baseline; white-space: nowrap; }
+.sort { border: 0; background: none; padding: 10px 10px 8px; font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; display: inline-flex; gap: 6px; align-items: baseline; white-space: normal; flex-wrap: wrap; text-align: left; max-width: 100%; }
 .sort:hover { color: var(--ink); box-shadow: inset 0 -3px 0 var(--hair); }
 .sort .arr { color: var(--muted); font-family: var(--font); }
 .sort.on { color: var(--ink); box-shadow: inset 0 -3px 0 var(--acc); }
 .sort.on .arr { color: var(--ink); }
 .pivot td { padding: 6px 10px; border-bottom: 1px solid var(--hair); white-space: nowrap; }
+.main table.pivot th { max-width: 16rem; }
+.main table.pivot { width: 100%; }
+.main .tablewrap { max-width: 100%; }
+table.pivot.grid th, table.pivot.grid td { white-space: normal; overflow-wrap: anywhere; }
+table.pivot.grid td.linked button { white-space: normal; }
 .pivot tr:hover td { background: var(--sunk); }
 .exb-panel { margin-top: 0; }
 tr.exb-row { cursor: pointer; }
@@ -523,20 +532,23 @@ table.grid td.linked.sel button { background: var(--acc); color: var(--on-acc); 
 .copyfallback { width: 100%; height: 140px; font: 12px var(--mono); }
 .empty { color: var(--muted); padding: 24px 16px; }
 
-@media (max-width: 1360px) {
-  .nucgrid { grid-template-columns: minmax(0, 1fr); }
-}
-@media (max-width: 1200px) {
-  :root { --rail: 260px; }
-  .brand { gap: 8px; padding: 0 14px; font-size: 12px; }
-  .body.has-insp { grid-template-columns: var(--rail) minmax(0, 1fr); }
+@media (max-width: 2100px) {
+  .body.has-insp { grid-template-columns: minmax(0, 1fr); }
+  .body.has-insp .rail { display: none; }
   .body.has-insp .insp { position: fixed; right: 0; top: 0; bottom: 0; width: min(440px, 100%); z-index: 20; border-left: 4px solid var(--ink); }
-  .body { grid-template-columns: var(--rail) minmax(0, 1fr); }
-  table.matrix { min-width: 740px; }
+  .body.has-insp .main { padding-right: min(456px, 100%); }
+}
+@media (max-width: 1280px) {
+  .main { padding: 24px 20px 32px; }
   .matrix col.nuccol { width: 116px; }
   .matrix tbody th { padding: 12px 12px; }
   .mx { padding: 12px 10px 10px; }
   .mx-more { margin: -4px 10px 10px; }
+  .srow { grid-template-columns: 48px minmax(0, 1fr) minmax(0, .8fr) minmax(0, 1.1fr) minmax(0, .9fr) minmax(0, 1fr) 52px 80px; gap: 8px; padding: 6px 12px; }
+}
+@media (max-width: 1200px) {
+  .brand { gap: 8px; padding: 0 14px; font-size: 12px; }
+  .body { grid-template-columns: var(--rail) minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
   .body, .body.has-insp { grid-template-columns: minmax(0, 1fr); }

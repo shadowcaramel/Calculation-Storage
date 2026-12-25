@@ -725,7 +725,7 @@
     var lo = 0, hi = 0;
     lv.forEach(function (f) { var r = f.head; lo = Math.min(lo, r.median - (r.err_low || 0)); hi = Math.max(hi, r.median + (r.err_high || 0)); });
     var span = (hi - lo) || 1; hi += span * 0.05; lo -= span * 0.02;
-    var colW = 76, L = 44, T = 30, PH = 420, B = 12, W = L + cols.length * colW + 8, H = T + PH + B;
+    var colW = 84, L = 44, T = 30, PH = 420, B = 12, W = L + cols.length * colW + 8, H = T + PH + B;
     var y = function (e) { return T + (hi - e) / (hi - lo) * PH; };
     var s = '<svg class="lscheme" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Level scheme: ' + plural(lv.length, "state", "states") + ' by excitation energy">';
     var t = niceTicks(lo, hi, 7);
@@ -738,17 +738,37 @@
     });
     cols.forEach(function (c, i) {
       var here = lv.filter(function (f) { return jpKey(f.head.level) === c; }).sort(function (a, b) { return a.head.median - b.head.median; });
-      var x0 = L + i * colW + 12, w = colW - 24, lastLabel = Infinity;
-      here.forEach(function (f) {
+      var x0 = L + i * colW + 12, w = colW - 24;
+      var placed = here.map(function (f) {
         var r = f.head, ym = y(r.median);
-        // A label that would touch the one below it goes under its own bar.
-        var ly = ym - 6;
-        if (lastLabel - ly < 13) ly = ym + 15;
-        lastLabel = ly;
+        var label = String(printed(r)) + (r.level.n > 1 ? " (" + r.level.n + ")" : "");
+        return { f: f, r: r, ym: ym, ly: ym - 6, lx: x0 - 5, tw: Math.max(30, label.length * 6.6) };
+      });
+      function boxesOverlap(a, b) {
+        var aTop = a.ly - 11, aBot = a.ly + 3, bTop = b.ly - 11, bBot = b.ly + 3;
+        if (!(aTop < bBot && bTop < aBot)) return false;
+        return a.lx < b.lx + b.tw && b.lx < a.lx + a.tw;
+      }
+      // Close levels: keep the higher label above its bar and drop the lower
+      // one under its bar. Dropping the higher label lands it on the neighbour.
+      for (var p = 1; p < placed.length; p++) {
+        if (placed[p - 1].ly - placed[p].ly < 16 || boxesOverlap(placed[p - 1], placed[p])) {
+          placed[p - 1].ly = placed[p - 1].ym + 15;
+        }
+      }
+      for (var q = 0; q < placed.length; q++) {
+        for (var u = q + 1; u < placed.length; u++) {
+          if (!boxesOverlap(placed[q], placed[u])) continue;
+          placed[q].ly = placed[q].ym + 15;
+          if (boxesOverlap(placed[q], placed[u])) placed[u].lx = x0 - 5 + 18;
+        }
+      }
+      placed.forEach(function (item) {
+        var r = item.r, f = item.f, ym = item.ym, ly = item.ly;
         s += '<a href="' + route(state.lib, "f", f.key) + '" class="lvl"><title>' + esc(levelText(r.level) + ": " + r.value_label + " MeV") + "</title>";
         s += '<rect class="band" x="' + x0 + '" y="' + y(r.median + (r.err_high || 0)) + '" width="' + w + '" height="' + Math.max(1, y(r.median - (r.err_low || 0)) - y(r.median + (r.err_high || 0))) + '"/>';
         s += '<line class="lv" x1="' + (x0 - 5) + '" x2="' + (x0 + w + 5) + '" y1="' + ym + '" y2="' + ym + '"/>';
-        s += '<text x="' + (x0 - 5) + '" y="' + ly + '">' + printed(r) + (r.level.n > 1 ? ' <tspan class="n">(' + r.level.n + ")</tspan>" : "") + "</text></a>";
+        s += '<text x="' + item.lx + '" y="' + ly + '">' + printed(r) + (r.level.n > 1 ? ' <tspan class="n">(' + r.level.n + ")</tspan>" : "") + "</text></a>";
       });
     });
     return s + "</svg>";
