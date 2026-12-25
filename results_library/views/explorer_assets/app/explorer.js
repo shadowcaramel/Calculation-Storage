@@ -32,9 +32,14 @@
   var BY_ID = {};
   ROWS.forEach(function (r) { BY_ID[r.id] = r; });
   function setLabel(r) { return (r && (r.selection_set_label || r.selection_set)) || ""; }
+  function setShort(r) { return (r && r.selection_set) || ""; }
   function setNameLabel(rows, name) {
     var row = (rows || []).filter(function (r) { return r.selection_set === name; })[0];
     return row ? setLabel(row) : (name || "");
+  }
+  function setNameShort(rows, name) {
+    var row = (rows || []).filter(function (r) { return r.selection_set === name; })[0];
+    return row ? (setShort(row) || name || "") : (name || "");
   }
   var EXB = {};
   (CAT.state_extrapolations || []).forEach(function (s) { EXB[exbKey(s)] = s; });
@@ -56,7 +61,7 @@
     p.loose.forEach(function (c) { (CHECKS_BY_RESULT[c.result] = CHECKS_BY_RESULT[c.result] || []).push({ paper: p, material: null, check: c }); });
   });
 
-  var state = { lib: "modern", view: null, search: null, nuc: null, fam: null, sel: null, exb: null, paper: null, pot: null, nview: "scheme", facets: {}, facetFam: null, xaxis: null, zoom: true, sort: { key: "date", dir: -1 }, exbSort: { key: "date", dir: -1 } };
+  var state = { lib: "modern", view: null, search: null, nuc: null, jumpState: null, fam: null, sel: null, exb: null, paper: null, pot: null, nview: "scheme", facets: {}, facetFam: null, xaxis: null, zoom: true, sort: { key: "date", dir: -1 }, exbSort: { key: "date", dir: -1 } };
 
   // ---- helpers ---------------------------------------------------------
 
@@ -100,6 +105,9 @@
   }
   function hint(label) { var h = CAT.hints[label]; return h ? '<span class="hint">' + esc(h) + "</span>" : ""; }
   function route(lib, kind, key) { return "#" + lib + (kind ? "/" + kind + "/" + encodeURIComponent(key) : ""); }
+  function nucleusStateRoute(lib, nucleus, slug) {
+    return route(lib, "n", nucleus) + (slug ? "/" + encodeURIComponent(slug) : "");
+  }
   function paperRoute(pid, rid) { return "#papers/p/" + encodeURIComponent(pid) + (rid ? "/r/" + encodeURIComponent(rid) : ""); }
   // Opening a result keeps the reader where they are: on a paper it opens
   // beside the paper, elsewhere it opens beside its family.
@@ -467,6 +475,33 @@
     return h + "</tbody></table></div>";
   }
 
+  // Newest headline results, one row each, so a click opens that result.
+  function latestResults(lib, limit) {
+    var rows = libRows(lib).filter(function (r) {
+      return r.headline && (!state.pot || r.potential === state.pot);
+    });
+    rows.sort(function (a, b) {
+      return String(b.run_datetime || "").localeCompare(String(a.run_datetime || "")) || nucOrder(a.nucleus, b.nucleus) || String(a.family).localeCompare(String(b.family));
+    });
+    return '<div class="tablewrap"><table class="latest"><thead><tr><th>Date</th><th>Nucleus</th><th>State</th><th>Observable</th><th>Value</th></tr></thead><tbody>' +
+      rows.slice(0, limit).map(function (r) {
+        return '<tr><td class="d"><a href="' + resultRoute(r.id) + '">' + esc(r.run_date_label || "") + "</a></td>" +
+          '<td class="nuc"><a href="' + resultRoute(r.id) + '">' + nucHtml(r.nucleus) + "</a></td>" +
+          '<td><a href="' + resultRoute(r.id) + '">' + stateHtml(r) + "</a></td>" +
+          '<td><a href="' + resultRoute(r.id) + '">' + obsTex(r) + (r.units ? ' <span class="hint">' + esc(units(r.units)) + "</span>" : "") + "</a></td>" +
+          '<td class="val"><a href="' + resultRoute(r.id) + '"><span class="dot st-' + esc(r.status) + '" title="' + esc(r.status) + '"></span>' + valTex(r) + "</a></td></tr>";
+      }).join("") + "</tbody></table></div>";
+  }
+
+  function stateRunTarget(lib, g, head) {
+    var fams = g.fams.filter(function (key) {
+      var f = family(lib, key);
+      return f && f.head.state_slug === head.state_slug;
+    });
+    if (fams.length === 1) return route(lib, "f", fams[0]);
+    return nucleusStateRoute(lib, g.nucleus, head.state_slug);
+  }
+
   // One line per day and nucleus: what was run, and how many families it touched.
   function recentRuns(lib, limit) {
     var by = {}, list = [];
@@ -486,7 +521,10 @@
       heads.forEach(function (r) { if (!seenS[r.state_label]) { seenS[r.state_label] = 1; states.push(r); } });
       states.sort(function (a, b) { return a.level && b.level ? (a.level.J2 - b.level.J2) || (a.level.n - b.level.n) : 0; });
       var target = g.fams.length === 1 ? route(lib, "f", g.fams[0]) : route(lib, "n", g.nucleus);
-      return '<a class="run" href="' + target + '" title="' + esc(states.map(function (r) { return r.state_label; }).join(", ")) + '"><span class="d">' + esc(g.label) + '</span><span class="nuc">' + nucHtml(g.nucleus) + '</span><span class="w">' + obs.join(", ") + ' <span class="hint">· ' + states.map(stateHtml).join(", ") + '</span></span><span class="c">' + plural(g.fams.length, "family", "families") + "</span></a>";
+      var stateBits = states.map(function (r) {
+        return '<a class="run-state" href="' + stateRunTarget(lib, g, r) + '" title="' + esc(r.state_label) + '">' + stateHtml(r) + "</a>";
+      }).join(", ");
+      return '<div class="run"><a class="d" href="' + target + '">' + esc(g.label) + '</a><a class="nuc" href="' + target + '">' + nucHtml(g.nucleus) + '</a><span class="w">' + obs.join(", ") + ' <span class="hint">· ' + stateBits + '</span></span><a class="c" href="' + target + '">' + plural(g.fams.length, "family", "families") + "</a></div>";
     }).join("");
   }
 
@@ -499,6 +537,7 @@
     if (!rows.length) return ($("main").innerHTML = h + '<p class="empty">No ' + state.lib + " results yet.</p></div>");
     var pots = uniq(rows.map(function (r) { return r.potential; })).sort();
     if (pots.indexOf(state.pot) < 0) state.pot = null;
+    h += '<section class="panel"><div class="panel-h"><h2>Latest results</h2><span class="hint">Newest headline result of each family. Click a row to open it.</span></div>' + latestResults(state.lib, 12) + "</section>";
     h += '<section class="panel"><div class="panel-h"><h2>Results at a glance</h2><span class="hint">The headline value of each family. Where a nucleus has several states, the cell shows them together.</span>';
     if (pots.length > 1) {
       h += '<span class="spacer"></span><div class="chips" role="group" aria-label="Potential"><span class="eyebrow">Potential</span>';
@@ -506,7 +545,7 @@
       h += pots.map(function (p) { return '<button type="button" class="chip" data-pot="' + esc(p) + '" aria-pressed="' + (state.pot === p) + '">' + esc(p) + "</button>"; }).join("") + "</div>";
     }
     h += "</div>" + matrix(state.lib) + "</section>";
-    h += '<section class="panel"><div class="panel-h"><h2>Most recent runs</h2><span class="hint">One line per day and nucleus.</span></div><div class="runs">' + recentRuns(state.lib, 8) + "</div></section></div>";
+    h += '<section class="panel"><div class="panel-h"><h2>Most recent runs</h2><span class="hint">One line per day and nucleus. Click a state to open it.</span></div><div class="runs">' + recentRuns(state.lib, 8) + "</div></section></div>";
     $("main").innerHTML = h + libFooter(state.lib);
   }
 
@@ -819,7 +858,7 @@
     var total = fams.reduce(function (a, f) { return a + f.rows.length; }, 0);
     var states = statesOf(fams);
     var hasScheme = states.filter(excOf).length >= 2;
-    var view = hasScheme && state.nview !== "list" ? "scheme" : "list";
+    var view = hasScheme && state.nview !== "list" && !state.jumpState ? "scheme" : "list";
     var Ts = uniq(states.map(function (st) { return st.head.level ? st.head.level.T2 : null; }));
     var pots = uniq(fams.map(function (f) { return f.head.potential; }));
     var facts = plural(fams.length, "family", "families") + ", " + plural(total, "variant", "variants") + ".";
@@ -845,7 +884,7 @@
       var byState = {}, order = [];
       fams.forEach(function (f) { var k = f.head.state_label; if (!byState[k]) { byState[k] = []; order.push(k); } byState[k].push(f); });
       h += '<div class="panel fams">';
-      order.forEach(function (k) { h += '<div class="statedivider">' + stateTex(byState[k][0].head) + "</div>" + byState[k].map(famRow).join(""); });
+      order.forEach(function (k) { h += '<div class="statedivider" data-state-slug="' + esc(byState[k][0].head.state_slug || "") + '">' + stateTex(byState[k][0].head) + "</div>" + byState[k].map(famRow).join(""); });
       h += "</div>";
     }
     var other = state.lib === "legacy" ? "modern" : "legacy";
@@ -864,7 +903,7 @@
       return ((ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib)) || String(a).localeCompare(String(b));
     });
     return [
-      { key: "selection_set", label: "Selection set", vals: sets, get: function (r) { return r.selection_set; }, show: function (v) { return setNameLabel(f.rows, v); } },
+      { key: "selection_set", label: "Selection set", vals: sets, get: function (r) { return r.selection_set; }, show: function (v) { return setNameShort(f.rows, v); } },
       { key: "nmax_from", label: nmaxTex() + " from", vals: uniq(f.rows.map(function (r) { return r.nmax[0]; })).sort(function (a, b) { return a - b; }), get: function (r) { return r.nmax[0]; }, show: num },
       { key: "potential", label: "Potential", vals: uniq(f.rows.map(function (r) { return r.potential; })), get: function (r) { return r.potential; } },
       { key: "schedule", label: "LR schedule", vals: uniq(f.rows.map(function (r) { return r.lr_schedule_label; })), get: function (r) { return r.lr_schedule_label; } },
@@ -1054,7 +1093,8 @@
         o += '<div class="facetgrp"><span>' + def.label + '</span><div class="chips">' + def.vals.map(function (v, i) {
           var n = f.rows.filter(function (r) { return passes(r, defs, def.key) && matches(def, r, v); }).length;
           var sw = def.key === "selection_set" ? glyph(i) : def.key === "status" ? '<span class="dot st-' + v + '"></span>' : "";
-          return '<button type="button" class="chip" data-facet="' + def.key + '" data-index="' + i + '" aria-pressed="' + (on.indexOf(v) >= 0) + '">' + sw + esc(def.show ? def.show(v) : v) + ' <span class="c">' + n + "</span></button>";
+          var tip = def.key === "selection_set" ? ' title="' + esc(setNameLabel(f.rows, v)) + '"' : "";
+          return '<button type="button" class="chip" data-facet="' + def.key + '" data-index="' + i + '" aria-pressed="' + (on.indexOf(v) >= 0) + '"' + tip + ">" + sw + esc(def.show ? def.show(v) : v) + ' <span class="c">' + n + "</span></button>";
         }).join("") + "</div></div>";
       });
       o += "</div></div>";
@@ -1067,7 +1107,7 @@
     var showPot = f.potentials.length > 1;
     var showLr = uniq(f.rows.map(function (r) { return r.lr_schedule_label; })).length > 1;
     o += '<div class="panel"><div class="panel-h"><h2>Ensembles</h2><span class="hint">One row per trained ensemble, one column per selection set: ' + rows.length + " variants in " + ens.length + ' rows. The value underlined in yellow is the family headline. Click a column heading to sort.</span></div><div class="tablewrap"><table class="pivot"><thead><tr>' + sortTh("date", "Run") + sortTh("nmax", nmaxTex()) + sortTh("homega", hwTex() + " filter") + (showPot ? "<th>Potential</th>" : "") + (showLr ? "<th>LR schedule</th>" : "");
-    o += shown.map(function (s) { return sortTh("set:" + s, glyph(sets.indexOf(s)) + esc(setNameLabel(rows, s))); }).join("") + "<th>Used in</th></tr></thead><tbody>";
+    o += shown.map(function (s) { return sortTh("set:" + s, glyph(sets.indexOf(s)) + esc(setNameShort(rows, s)), setNameLabel(rows, s)); }).join("") + "<th>Used in</th></tr></thead><tbody>";
     ens.forEach(function (g) {
       var r0 = g[0], used = [];
       g.forEach(function (r) { r.papers.forEach(function (p) { if (!used.some(function (u) { return u.id === p.id; })) used.push(p); }); });
@@ -1123,9 +1163,9 @@
       return c;
     });
   }
-  function sortTh(key, label) {
+  function sortTh(key, label, title) {
     var on = state.sort.key === key, dir = on ? state.sort.dir : 0;
-    return '<th aria-sort="' + (dir > 0 ? "ascending" : dir < 0 ? "descending" : "none") + '"><button type="button" class="sort' + (on ? " on" : "") + '" data-sort="' + esc(key) + '">' + label + '<span class="arr" aria-hidden="true">' + (dir > 0 ? "↑" : dir < 0 ? "↓" : "↕") + "</span></button></th>";
+    return '<th aria-sort="' + (dir > 0 ? "ascending" : dir < 0 ? "descending" : "none") + '"' + (title ? ' title="' + esc(title) + '"' : "") + '"><button type="button" class="sort' + (on ? " on" : "") + '" data-sort="' + esc(key) + '"' + (title ? ' title="' + esc(title) + '"' : "") + ">" + label + '<span class="arr" aria-hidden="true">' + (dir > 0 ? "↑" : dir < 0 ? "↓" : "↕") + "</span></button></th>";
   }
 
   function figureCard(fig) {
@@ -1422,7 +1462,7 @@
   function decode(text) { try { return decodeURIComponent(text || ""); } catch (err) { return ""; } }
   function parseHash() {
     var parts = location.hash.replace(/^#/, "").split("/");
-    state.nuc = null; state.fam = null; state.sel = null; state.exb = null; state.paper = null; state.view = null;
+    state.nuc = null; state.jumpState = null; state.fam = null; state.sel = null; state.exb = null; state.paper = null; state.view = null;
     if (parts[0] === "papers") {
       state.lib = "papers";
       if (parts[1] === "p" && parts[2]) state.paper = decode(parts[2]);
@@ -1441,7 +1481,7 @@
     var kind = parts[1], key = decode(parts.slice(2).join("/"));
     state.lib = lastLib = lib;
     if (kind === "search") { state.view = "search"; state.search = parseSearch(parts.slice(2).join("/")); lastSearch[lib] = location.hash; return; }
-    if (kind === "n" && key) state.nuc = key;
+    if (kind === "n" && parts[2]) { state.nuc = decode(parts[2]); if (parts[3]) state.jumpState = decode(parts.slice(3).join("/")); }
     else if (kind === "f" && key) { var f = family(lib, key); state.fam = key; state.nuc = f ? f.nucleus : null; }
     else if (kind === "r" && BY_ID[key]) { var r = BY_ID[key]; state.lib = r.lineage; state.sel = key; state.fam = r.family; state.nuc = r.nucleus; }
   }
@@ -1460,6 +1500,11 @@
     typeset($("main"));
     renderInspector();
   }
+  function scrollToJumpState() {
+    if (!(state.nuc && state.jumpState && !state.fam)) return;
+    var jump = $("main").querySelector('[data-state-slug="' + String(state.jumpState).replace(/"/g, "") + '"]');
+    if (jump) jump.scrollIntoView({ block: "start" });
+  }
   function redrawFamily() { renderFamily(); typeset($("main")); }
   function closeRoute() {
     if (state.lib === "papers") return state.paper ? paperRoute(state.paper) : "#papers";
@@ -1472,9 +1517,10 @@
   var lastView = null;
   window.addEventListener("hashchange", function () {
     parseHash(); render();
-    var view = state.lib + "|" + (state.view || state.paper || state.fam || state.nuc || "");
+    var view = state.lib + "|" + (state.view || state.paper || state.fam || state.nuc || "") + "|" + (state.jumpState || "");
     if (view !== lastView) $("main").scrollTop = 0;
     lastView = view;
+    scrollToJumpState();
   });
 
   // ---- events ----------------------------------------------------------
@@ -1645,6 +1691,7 @@
 
   labelTheme();
   parseHash();
-  lastView = state.lib + "|" + (state.view || state.paper || state.fam || state.nuc || "");
+  lastView = state.lib + "|" + (state.view || state.paper || state.fam || state.nuc || "") + "|" + (state.jumpState || "");
   render();
+  scrollToJumpState();
 })();

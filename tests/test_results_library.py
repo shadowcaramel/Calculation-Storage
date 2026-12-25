@@ -502,6 +502,66 @@ class TestCatalog:
         assert scan.records == []
         assert scan.unreadable
 
+    def test_catalog_omits_leftover_single_output_pre_outlier_sets(self, tmp_path):
+        library = tmp_path / "pre-outlier"
+        library.mkdir()
+        stamp = "2026-12-22_06-51-58"
+
+        def c17(selection_set: str, require_all: list[str], **ensemble):
+            payload = dict(
+                pipeline_mode="multi_configuration",
+                ensemble_id=stamp + "_abcd1234",
+                n_ensembles=2,
+                n_outputs=1,
+                output_columns=["Eabs"],
+                selection_name=selection_set,
+                selection_require_all=require_all,
+                selection_combines="this_output",
+            )
+            payload.update(ensemble)
+            return ResultRecord.build(
+                subject=Subject.single(
+                    "17C", StateRecord(J2=1, parity="+", T2=5, index=1)
+                ),
+                observable=Observable(slug="Eabs", name="Eabs", units="MeV"),
+                computed=_computed(median=-113.15),
+                run_stamp=stamp,
+                variant=Variant(
+                    selection_set=selection_set,
+                    filter_criteria=require_all,
+                    bounds={"Nmax": [2, 6], "hOmega": [17, 40]},
+                    potential="Daejeon16",
+                ),
+                provenance=Provenance(source_workbook="17C.xlsx", source_sheet="12p_1"),
+                ensemble=EnsembleInfo(**payload),
+            )
+
+        final = c17("final", ["all_passed"])
+        leftover = c17("Eabs", ["all_passed_Eabs"])
+        kept_diag = c17("conv_Eabs", ["convergence_Eabs"])
+        legacy = _he6_record(
+            "2024-03-05_15-02-00",
+            variant=Variant(
+                selection_set="final_no_outlier",
+                filter_criteria=["all_passed_Eabs"],
+                bounds={"Nmax": [2, 6], "hOmega": [13, 40]},
+                potential="Daejeon16",
+            ),
+        )
+        for record in (final, leftover, kept_diag, legacy):
+            _place(library, record)
+        leftover_path = next(
+            path for path in (library / "bundles").rglob("result.json")
+            if json.loads(path.read_text(encoding="utf-8"))["id"] == leftover.id
+        )
+        raw_before = leftover_path.read_text(encoding="utf-8")
+        frame, scan = build_catalog(library)
+        names = set(frame["selection_set"])
+        assert names == {"final", "conv_Eabs", "final_no_outlier"}
+        assert leftover.id in scan.omitted_pre_outlier
+        assert leftover_path.read_text(encoding="utf-8") == raw_before
+        assert leftover_path.is_file()
+
     def test_flatten_merges_annotations_and_labels(self, library):
         frame, scan = build_catalog(library)
         assert len(scan.records) == 3

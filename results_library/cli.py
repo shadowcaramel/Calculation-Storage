@@ -95,6 +95,11 @@ def command_catalog(args: argparse.Namespace) -> int:
     migrated = sum(1 for r in scan.records if r.migrations_applied)
     if migrated:
         print(f"  {migrated} record(s) upgraded on read")
+    if scan.omitted_pre_outlier:
+        print(
+            f"  {len(scan.omitted_pre_outlier)} leftover pre-outlier "
+            "selection set(s) omitted from the catalog"
+        )
     print(f"Catalog: {paths['parquet']}")
     print(f"Catalog: {paths['sqlite']}")
     output.finish()

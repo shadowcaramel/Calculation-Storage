@@ -169,6 +169,9 @@ class TestDataFile:
         assert data["axes"]["hOmega"]["latex"] == "\\hbar\\Omega"
         explorer_js = (library / EXPLORER_DIRNAME / "explorer.js").read_text(encoding="utf-8")
         assert 'hwTex() + " filter"' in explorer_js
+        assert "Latest results" in explorer_js
+        assert "setNameShort" in explorer_js
+        assert "run-state" in explorer_js
         assert data["label_tex"][data["axes"]["Nmax"]["label"]] == "N_{\\max}"
 
         he6 = [r for r in data["rows"] if r["nucleus"] == "6He"]
