@@ -397,17 +397,6 @@ def _linked_extrapolations(
     return linked
 
 
-def _hide_probing_default(rows: Iterable[Mapping[str, Any]]) -> bool:
-    """Hide probing rows only once something has been promoted.
-
-    A new library is all ``probing``. Checking the box by default then leaves
-    an empty table next to a chip that says there are results, which looks
-    broken. Once any result is ``working`` / ``published`` / ``superseded``,
-    hide the exploratory ones again so they do not bury the keepers.
-    """
-    return any((row.get("status") or "probing") != "probing" for row in rows)
-
-
 _MINIMUM_FILTER_HINT = (
     "At each Nmax, training points on one side of the energy-versus-ħΩ "
     "minimum are kept. Usually on for that state's energy, off for radii "
@@ -1123,7 +1112,7 @@ class SiteBuilder:
                 "rows": table_rows,
                 "nuclei": nuclei,
                 "statuses": STATUSES,
-                "hide_probing": _hide_probing_default(table_rows),
+                "hide_probing": False,
                 "exports": _exports(table_rows),
                 "export_id": export_id,
                 "comparison_figures": _figure_views(figures, page_path, rows_by_id),
@@ -1237,7 +1226,7 @@ class SiteBuilder:
                     nucleus_label=nucleus_rows[0].get("nucleus_label") or nucleus,
                     groups=groups,
                     statuses=STATUSES,
-                    hide_probing=_hide_probing_default(nucleus_rows),
+                    hide_probing=False,
                     selection_tabs=tabs,
                     selection_tab_labels=selection_labels_by_name(nucleus_rows),
                     default_selection=tabs[0] if tabs else None,

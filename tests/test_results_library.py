@@ -874,8 +874,9 @@ class TestSite:
 
         index = (site / "index.html").read_text(encoding="utf-8")
         assert "hide probing" in index
-        # Fixture has a curated (working) 6He result, so probing stays hidden.
-        assert 'id="hide-probing" checked' in index
+        # Probing rows stay visible by default, even when some results are curated.
+        assert 'id="hide-probing"' in index
+        assert 'id="hide-probing" checked' not in index
         assert "Copy LaTeX" in index
         assert "Copy TSV" in index
         assert "\u0127\u03a9 filter" in index or "filter" in index
@@ -1423,6 +1424,30 @@ class TestSite:
         assert 'id="hide-probing" checked' not in html
         assert "(0⁺, T=1)(2)" in html or "(0" in html
         assert "E\u1d63\u2091\u2097" in html
+
+    def test_legacy_catalogue_shows_probing_by_default(self, tmp_path):
+        pytest.importorskip("jinja2")
+        from results_library.views.site import build_site
+
+        library = tmp_path / "legacy-probing"
+        library.mkdir()
+        legacy = ResultRecord.build(
+            subject=Subject.single(
+                "6Li", StateRecord(J2=2, parity="+", T2=0, index=1)
+            ),
+            observable=Observable(slug="Eabs", name="Eabs", units="MeV"),
+            computed=_computed(),
+            run_stamp="2024-03-05_leg",
+            lineage="legacy",
+            artifacts={"histogram_plot": "histogram.png"},
+            available=["histogram"],
+        )
+        _place(library, legacy, files={"histogram.png": _PLOT})
+        frame, _ = build_catalog(library)
+        site = build_site(library, frame)
+        html = (site / "legacy.html").read_text(encoding="utf-8")
+        assert 'id="hide-probing"' in html
+        assert 'id="hide-probing" checked' not in html
 
     def test_multiple_source_files_listed_on_detail_page(self, tmp_path):
         pytest.importorskip("jinja2")
