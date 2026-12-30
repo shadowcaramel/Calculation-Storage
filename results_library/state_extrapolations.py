@@ -240,18 +240,21 @@ def _catalog_source_files(row: Mapping[str, Any]) -> List[Dict[str, str]]:
 def unique_state_extrapolations(
     records: Iterable[Mapping[str, Any]],
 ) -> List[Dict[str, Any]]:
-    """One record per nucleus, state, and potential.
+    """One record per nucleus, state, potential, and Nmax triplet.
 
     Extrapolation B is deterministic, so a modern copy and a legacy copy of
-    the same state are the same fit. Prefer the newest run, then the modern
+    the same fit are the same record. Prefer the newest run, then the modern
     copy when both exist, and keep a state that only has a legacy copy.
+    Distinct triplets for the same state, such as odd and even Nmax sets,
+    stay as separate rows.
     """
-    best: Dict[tuple[str, str, str], Dict[str, Any]] = {}
+    best: Dict[tuple[str, str, str, str], Dict[str, Any]] = {}
     for record in records:
         key = (
             str(record.get("nucleus") or ""),
             str(record.get("state_slug") or ""),
             str(record.get("potential") or ""),
+            str(record.get("nmax_range") or record.get("run_stamp") or ""),
         )
         if not key[0] or not key[1]:
             continue
@@ -265,6 +268,7 @@ def unique_state_extrapolations(
             str(record.get("nucleus") or ""),
             str(record.get("state_slug") or ""),
             str(record.get("potential") or ""),
+            str(record.get("nmax_range") or ""),
         ),
         reverse=True,
     )

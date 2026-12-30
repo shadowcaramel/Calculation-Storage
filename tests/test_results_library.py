@@ -2472,6 +2472,43 @@ class TestExtrapolationB:
         assert energies == pytest.approx([_EXB_BLOCK["quoted_E_inf"], _EXB_BLOCK["quoted_E_inf"]])
 
 
+def test_distinct_nmax_triplets_stay_separate_for_one_state():
+    from results_library.state_extrapolations import unique_state_extrapolations
+
+    records = [
+        {
+            "nucleus": "2H",
+            "state_slug": "1p-T0-n1",
+            "potential": "NijmegenII",
+            "lineage": "modern",
+            "run_stamp": "2026-12-29_22-47-37",
+            "run_datetime": "2026-12-29T22:47:37",
+            "nmax_range": "[58, 66]",
+        },
+        {
+            "nucleus": "2H",
+            "state_slug": "1p-T0-n1",
+            "potential": "NijmegenII",
+            "lineage": "legacy",
+            "run_stamp": "2026-12-29_22-47-37",
+            "run_datetime": "2026-12-29T22:47:37",
+            "nmax_range": "[58, 66]",
+        },
+        {
+            "nucleus": "2H",
+            "state_slug": "1p-T0-n1",
+            "potential": "NijmegenII",
+            "lineage": "modern",
+            "run_stamp": "2026-12-29_22-47-38",
+            "run_datetime": "2026-12-29T22:47:38",
+            "nmax_range": "[60, 68]",
+        },
+    ]
+    chosen = unique_state_extrapolations(records)
+    assert [item["nmax_range"] for item in chosen] == ["[60, 68]", "[58, 66]"]
+    assert {item["lineage"] for item in chosen} == {"modern"}
+
+
 def test_each_lineage_sees_its_own_extrapolation_copy():
     from results_library.state_extrapolations import matching_state
 
