@@ -1048,7 +1048,7 @@
     return o + "</tbody></table></div></div>";
   }
 
-  var EXB_NMAX_COLORS = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--exb)", "var(--s6)", "var(--s5)"];
+  var EXB_NMAX_COLORS = ["#1f4fa0", "#d52b1e", "#c99400", "#1f6f62", "#5f86d1", "#8a847a"];
 
   function exbJpKey(s) {
     if (s.J2 == null || (s.parity !== "+" && s.parity !== "-")) return null;
@@ -1103,28 +1103,29 @@
         var slot = (colW - 20) / Math.max(group.length, 1);
         group.forEach(function (row, offset) {
           var x0 = L + i * colW + 12 + offset * slot, w = Math.max(22, slot - 8);
-          var col = palette.keys.length > 1 ? (palette.colors[row.nmax_range] || "var(--acc)") : "var(--acc)";
+          var col = palette.keys.length > 1 ? (palette.colors[row.nmax_range] || "#1f6f62") : "#1f6f62";
           var recKey = exbKey(row);
           var printed = row.quoted_E_inf == null ? "" : Number(row.quoted_E_inf).toFixed(3);
           var title = (row.state_display || row.state_label || "") + ": var. min " + (row.variational_label || "n/a") + ", E∞ " + (row.value_label || "n/a") + " MeV, Nmax " + (row.nmax_range || "");
+          var x1 = x0 - 4, x2 = x0 + w + 4, cx = (x1 + x2) / 2;
           s += '<a href="' + exbRoute(recKey) + '" class="lvl"><title>' + esc(title) + "</title>";
           if (row.variational_energy != null) {
             var yv = y(row.variational_energy);
-            s += '<line class="varmin" x1="' + (x0 - 2) + '" x2="' + (x0 + w * 0.45) + '" y1="' + yv + '" y2="' + yv + '"/>';
+            s += '<line class="varmin" x1="' + x1 + '" x2="' + x2 + '" y1="' + yv + '" y2="' + yv + '"/>';
           }
           if (row.quoted_E_inf != null) {
             var ye = y(row.quoted_E_inf);
             if (row.uncertainty) {
               var yHi = y(row.quoted_E_inf + row.uncertainty), yLo = y(row.quoted_E_inf - row.uncertainty);
-              s += '<rect class="band" x="' + x0 + '" y="' + Math.min(yHi, yLo) + '" width="' + w + '" height="' + Math.max(1, Math.abs(yLo - yHi)) + '" fill="' + col + '"/>';
+              s += '<rect class="band" x="' + x0 + '" y="' + Math.min(yHi, yLo) + '" width="' + w + '" height="' + Math.max(1, Math.abs(yLo - yHi)) + '" style="fill:' + col + '"/>';
             }
-            s += '<line class="lv einf" x1="' + (x0 - 4) + '" x2="' + (x0 + w + 4) + '" y1="' + ye + '" y2="' + ye + '" stroke="' + col + '"/>';
+            s += '<line class="einf" x1="' + x1 + '" x2="' + x2 + '" y1="' + ye + '" y2="' + ye + '" style="stroke:' + col + '"/>';
             var ly = ye - 6, tw = printed.length * 6.4;
             placed.forEach(function (p) {
-              if (Math.abs(p.ly - ly) < 12 && x0 < p.x0 + p.tw && p.x0 < x0 + tw) ly = ye + 14;
+              if (Math.abs(p.ly - ly) < 12 && cx - tw / 2 < p.x0 + p.tw && p.x0 < cx + tw / 2) ly = ye + 14;
             });
-            placed.push({ ly: ly, x0: x0, tw: tw });
-            s += '<text x="' + x0 + '" y="' + ly + '">' + esc(printed) + (row.index > 1 ? ' <tspan class="n">(' + row.index + ")</tspan>" : "") + "</text>";
+            placed.push({ ly: ly, x0: cx - tw / 2, tw: tw });
+            s += '<text x="' + cx + '" y="' + ly + '" text-anchor="middle">' + esc(printed) + (row.index > 1 ? ' <tspan class="n">(' + row.index + ")</tspan>" : "") + "</text>";
           }
           s += "</a>";
         });
@@ -1152,7 +1153,7 @@
     });
     return order.map(function (key) {
       var rows = groups[key], nucleus = rows[0].nucleus, potential = rows[0].potential || "unspecified";
-      return '<section class="panel exb-scheme-panel"><div class="panel-h"><h2>' + nucHtml(nucleus) + " · " + esc(potential) + '</h2><span class="hint">Absolute energy, one column per <i>J</i><sup>π</sup>. Dashed ticks are the variational minimum. Solid ticks are ' + eInfTex() + "; the band is the calculated uncertainty.</span></div><div class=\"panel-b exb-scheme-wrap\">" + exbLevelScheme(rows) + "</div></section>";
+      return '<section class="panel exb-scheme-panel"><div class="panel-h"><h2>' + nucHtml(nucleus) + " · " + esc(potential) + '</h2><span class="hint">Absolute energy, one column per <i>J</i><sup>π</sup>. The thinner solid tick is the variational minimum. The thicker tick is ' + eInfTex() + "; the band is the calculated uncertainty.</span></div><div class=\"panel-b exb-scheme-wrap\">" + exbLevelScheme(rows) + "</div></section>";
     }).join("");
   }
 

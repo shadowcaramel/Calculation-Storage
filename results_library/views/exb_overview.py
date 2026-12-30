@@ -224,6 +224,9 @@ def level_scheme_svg(
             for offset, record in enumerate(group):
                 x0 = left + index * col_w + 12 + offset * slot
                 bar_w = max(22, slot - 8)
+                x1 = x0 - 4
+                x2 = x0 + bar_w + 4
+                cx = (x1 + x2) / 2
                 color = (
                     color_of.get(str(record.get("nmax_range") or ""), _NMAX_COLORS[0])
                     if use_nmax_color
@@ -243,7 +246,7 @@ def level_scheme_svg(
                 if variational is not None:
                     yv = y_of(variational)
                     parts.append(
-                        f'<line class="varmin" x1="{x0 - 2}" x2="{x0 + bar_w * 0.45:.2f}" y1="{yv:.2f}" y2="{yv:.2f}"/>'
+                        f'<line class="varmin" x1="{x1:.2f}" x2="{x2:.2f}" y1="{yv:.2f}" y2="{yv:.2f}"/>'
                     )
                 energy = _float(record.get("quoted_E_inf"))
                 if energy is not None:
@@ -258,18 +261,19 @@ def level_scheme_svg(
                             f'fill="{color}" fill-opacity="0.18"/>'
                         )
                     parts.append(
-                        f'<line class="einf" x1="{x0 - 4}" x2="{x0 + bar_w + 4}" '
+                        f'<line class="einf" x1="{x1:.2f}" x2="{x2:.2f}" '
                         f'y1="{ye:.2f}" y2="{ye:.2f}" stroke="{color}"/>'
                     )
                     label = f"{energy:.3f}"
                     ly = ye - 6
                     tw = len(label) * 6.4
+                    label_x = cx - tw / 2
                     for prev_y, prev_x, prev_w in placed:
-                        if abs(prev_y - ly) < 12 and x0 < prev_x + prev_w and prev_x < x0 + tw:
+                        if abs(prev_y - ly) < 12 and label_x < prev_x + prev_w and prev_x < label_x + tw:
                             ly = ye + 14
-                    placed.append((ly, x0, tw))
+                    placed.append((ly, label_x, tw))
                     parts.append(
-                        f'<text class="eval" x="{x0}" y="{ly:.2f}">{label}</text>'
+                        f'<text class="eval" x="{cx:.2f}" y="{ly:.2f}" text-anchor="middle">{label}</text>'
                     )
                 parts.append(f"</g>{close_a}")
     parts.append("</svg>")

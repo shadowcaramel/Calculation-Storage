@@ -2442,6 +2442,8 @@ class TestExtrapolationB:
         assert 'nucleiMap("exb")' in explorer_js
         assert "exbLevelScheme" in explorer_js
         assert "var. minimum" in explorer_js
+        assert "stroke-dasharray" not in (library / "explorer" / "explorer.css").read_text(encoding="utf-8")
+        assert 'style="stroke:' in explorer_js
         assert "For this state and interaction" not in explorer_js
         assert "stateExbPanel" not in explorer_js
         assert "stateExbRef" not in explorer_js

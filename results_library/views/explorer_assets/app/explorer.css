@@ -247,7 +247,8 @@ table.matrix { border-collapse: collapse; width: 100%; min-width: 0; table-layou
 .lscheme .lvl:hover .band { fill-opacity: 0.32; }
 .lscheme .lvl:hover text { text-decoration: underline; }
 .exb-scheme.lscheme { width: auto; max-width: 100%; height: auto; }
-.exb-scheme .varmin { stroke: var(--muted); stroke-width: 1.6; stroke-dasharray: 4 3; }
+.exb-scheme .varmin { stroke: var(--muted); stroke-width: 1.6; }
+.exb-scheme .einf { stroke-width: 3; }
 .exb-scheme .band { fill-opacity: 0.18; }
 .exb-scheme-panel { margin-bottom: 0; }
 .exb-scheme-wrap { overflow-x: auto; padding: 12px 16px 20px; }
