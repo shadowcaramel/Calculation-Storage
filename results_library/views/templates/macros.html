@@ -144,6 +144,7 @@
         <th data-sort="text">State</th>
         <th data-sort="text">Observable</th>
         <th data-sort="text">Potential</th>
+        <th data-sort="number">var. minimum</th>
         <th data-sort="number">Value</th>
         <th data-sort="number">{{ tex(nmax_latex, nmax_label) }}</th>
         <th data-sort="number">{{ tex(hw_latex, hw_label) }}</th>
@@ -158,6 +159,7 @@
         <td data-value="{{ item.state_display or item.state_label or item.state_slug }}">{{ tex(item.state_display_latex or item.state_latex, item.state_display or item.state_label or item.state_slug) }}</td>
         <td data-value="{{ item.energy_column or 'Eabs' }}">{{ tex(eabs_obs_latex, item.energy_column or "Eabs") }} <span class="unit">(MeV)</span></td>
         <td>{{ item.potential or "unspecified" }}</td>
+        <td class="num" data-value="{{ item.variational_energy if item.variational_energy is not none else '' }}">{{ item.variational_label or "" }}</td>
         <td class="num" data-value="{{ item.quoted_E_inf if item.quoted_E_inf is not none else '' }}">{{ item.value_label }}</td>
         <td class="num" data-value="{{ item.nmax_sort if item.nmax_sort is not none else '' }}">{{ item.nmax_range or "" }}</td>
         <td class="num" data-value="{{ item.quoted_hOmega if item.quoted_hOmega is not none else '' }}">{% if item.quoted_hOmega is not none %}{{ item.quoted_hOmega }}{% endif %}</td>

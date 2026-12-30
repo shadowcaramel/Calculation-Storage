@@ -246,6 +246,14 @@ table.matrix { border-collapse: collapse; width: 100%; min-width: 0; table-layou
 .lscheme .lvl .n { fill: var(--muted); }
 .lscheme .lvl:hover .band { fill-opacity: 0.32; }
 .lscheme .lvl:hover text { text-decoration: underline; }
+.exb-scheme.lscheme { width: auto; max-width: 100%; height: auto; }
+.exb-scheme .varmin { stroke: var(--muted); stroke-width: 1.6; }
+.exb-scheme .einf { stroke-width: 3; }
+.exb-scheme .band { fill-opacity: 0.18; }
+.exb-scheme-panel { margin-bottom: 0; }
+.exb-scheme-wrap { overflow-x: auto; padding: 12px 16px 20px; }
+.exb-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 0 0 8px; font-size: 12.5px; }
+.exb-legend i { display: inline-block; width: 14px; height: 4px; margin-right: 6px; vertical-align: middle; }
 table.states { border-collapse: collapse; width: max-content; min-width: 100%; font-size: 13px; }
 .states thead th { text-align: left; padding: 10px 12px; border-bottom: 2px solid var(--rule); font-size: 13.5px; font-weight: 600; white-space: nowrap; position: sticky; top: 0; background: var(--surface); z-index: 2; }
 .states thead th:first-child { padding-left: 16px; font: 700 10.5px/1.2 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }

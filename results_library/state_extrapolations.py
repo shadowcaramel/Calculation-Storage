@@ -94,16 +94,31 @@ def _nmax_sort(nmax: Any) -> Optional[float]:
     return max(numbers) if numbers else None
 
 
-def _nmax_span(nmax: Any) -> str:
+def _nmax_numbers(nmax: Any) -> List[float]:
     if not isinstance(nmax, (list, tuple)) or not nmax:
-        return ""
+        return []
     numbers: List[float] = []
     for item in nmax:
         try:
             numbers.append(float(item))
         except (TypeError, ValueError):
-            return ""
+            return []
+    return numbers
+
+
+def _nmax_span(nmax: Any) -> str:
+    numbers = _nmax_numbers(nmax)
+    if not numbers:
+        return ""
     return _span(min(numbers), max(numbers))
+
+
+def _nmax_triplet(nmax: Any) -> str:
+    """The fitted Nmax values, for example ``[14, 16, 18]``."""
+    numbers = _nmax_numbers(nmax)
+    if not numbers:
+        return ""
+    return "[" + ", ".join(_endpoint(value) for value in numbers) + "]"
 
 
 def _value_label(energy: Optional[float], uncertainty: Optional[float]) -> str:
@@ -129,6 +144,49 @@ def _optional_float(value: Any) -> Optional[float]:
     if number != number:
         return None
     return number
+
+
+def _energy_label(energy: Optional[float]) -> str:
+    if energy is None:
+        return ""
+    return f"{energy:.3f}"
+
+
+def _record_payload(directory: Path, artifacts: Mapping[str, Any]) -> Dict[str, Any]:
+    """The producer's full Extrapolation B record, when it was stored."""
+    name = artifacts.get("extrapolation_b_record") or "extrapolation_b_record.json"
+    path = directory / str(name)
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _quoted_uncertainty(
+    block: Mapping[str, Any], record: Mapping[str, Any]
+) -> Optional[float]:
+    """Calculated uncertainty for a valid fit, or ``None`` when none was formed."""
+    fit_valid = block.get("fit_valid")
+    if fit_valid is None:
+        fit_valid = record.get("fit_valid")
+    if fit_valid is False:
+        return None
+    for source in (block, record):
+        broader = _optional_float(source.get("broader_uncertainty"))
+        if broader is not None:
+            return abs(broader)
+    for source in (block, record):
+        absolute = _optional_float(source.get("absolute_delta"))
+        if absolute is not None:
+            return abs(absolute)
+    for source in (block, record):
+        signed = _optional_float(source.get("signed_delta"))
+        if signed is not None:
+            return abs(signed)
+    return None
 
 
 def load_state_extrapolations(library_root: Path) -> List[Dict[str, Any]]:
@@ -298,7 +356,8 @@ def attach_source_files(
     rows = [dict(row) for row in catalog_rows]
     by_state: Dict[tuple[str, str, str], List[Dict[str, str]]] = {}
     by_state_any: Dict[tuple[str, str], List[Dict[str, str]]] = {}
-    by_parity: Dict[tuple[str, str], List[Dict[str, str]]] = {}
+    by_parity: Dict[tuple[str, str, str], List[Dict[str, str]]] = {}
+    by_parity_any: Dict[tuple[str, str], List[Dict[str, str]]] = {}
     for row in rows:
         files = _catalog_source_files(row)
         if not files:
@@ -318,41 +377,35 @@ def attach_source_files(
                     by_state_any[any_key].append(item)
             parity = _parity_of(row)
             if parity:
-                parity_key = (nucleus, parity)
+                parity_key = (nucleus, parity, potential)
                 by_parity.setdefault(parity_key, [])
+                any_parity = (nucleus, parity)
+                by_parity_any.setdefault(any_parity, [])
                 for item in files:
                     if item not in by_parity[parity_key]:
                         by_parity[parity_key].append(item)
+                    if item not in by_parity_any[any_parity]:
+                        by_parity_any[any_parity].append(item)
 
     on_disk = _source_index(library_root)
     attached: List[Dict[str, Any]] = []
     for record in records:
         item = dict(record)
         files = list(item.get("source_files") or [])
+        nucleus = str(item.get("nucleus") or "")
+        slug = str(item.get("state_slug") or "")
+        potential = str(item.get("potential") or "")
         if not files:
-            files = list(
-                by_state.get(
-                    (
-                        str(item.get("nucleus") or ""),
-                        str(item.get("state_slug") or ""),
-                        str(item.get("potential") or ""),
-                    )
-                )
-                or by_state_any.get(
-                    (
-                        str(item.get("nucleus") or ""),
-                        str(item.get("state_slug") or ""),
-                    )
-                )
-                or []
-            )
+            files = list(by_state.get((nucleus, slug, potential)) or [])
+        # A named potential must not inherit another interaction's workbook.
+        if not files and not potential:
+            files = list(by_state_any.get((nucleus, slug)) or [])
         if not files:
-            files = list(
-                by_parity.get(
-                    (str(item.get("nucleus") or ""), _parity_of(item))
-                )
-                or []
-            )
+            parity = _parity_of(item)
+            if potential:
+                files = list(by_parity.get((nucleus, parity, potential)) or [])
+            else:
+                files = list(by_parity_any.get((nucleus, parity)) or [])
         resolved: List[Dict[str, str]] = []
         for entry in files:
             path = str(entry.get("path") or "")
@@ -501,6 +554,7 @@ def _view(
     block = data.get("extrapolation_b") if isinstance(data.get("extrapolation_b"), Mapping) else {}
     provenance = data.get("provenance") if isinstance(data.get("provenance"), Mapping) else {}
     artifacts = data.get("artifacts") if isinstance(data.get("artifacts"), Mapping) else {}
+    record = _record_payload(path.parent, artifacts)
     directory = path.parent.relative_to(library_root).as_posix()
 
     def artifact(key: str) -> Optional[str]:
@@ -517,11 +571,33 @@ def _view(
     quoted_h = _optional_float(block.get("quoted_hOmega"))
     quoted_e = _optional_float(block.get("quoted_E_inf"))
     signed = _optional_float(block.get("signed_delta"))
-    uncertainty = _optional_float(block.get("absolute_delta"))
-    if uncertainty is None and signed is not None:
-        uncertainty = abs(signed)
+    if signed is None:
+        signed = _optional_float(record.get("signed_delta"))
+    uncertainty = _quoted_uncertainty(block, record)
+    variational_energy = _optional_float(block.get("variational_energy"))
+    if variational_energy is None:
+        variational_energy = _optional_float(record.get("variational_energy"))
+    variational_h = _optional_float(block.get("variational_hOmega"))
+    if variational_h is None:
+        variational_h = _optional_float(record.get("variational_hOmega"))
+    nmax = block.get("nmax") if block.get("nmax") is not None else record.get("nmax")
     stamp = str(data.get("run_stamp") or run_stamp)
     stored_lineage = str(data.get("lineage") or lineage)
+    fit_valid = block.get("fit_valid")
+    if fit_valid is None:
+        fit_valid = record.get("fit_valid")
+    supported = block.get("supported")
+    if supported is None:
+        supported = record.get("supported")
+
+    try:
+        j2 = int(state["J2"])
+        t2 = int(state["T2"])
+        index = int(state.get("index") or 1)
+        parity = str(state["parity"])
+    except (KeyError, TypeError, ValueError):
+        j2 = t2 = index = None
+        parity = ""
 
     return {
         "nucleus": nucleus,
@@ -531,6 +607,10 @@ def _view(
         "state_latex": latex,
         "state_display": display,
         "state_display_latex": display_latex,
+        "J2": j2,
+        "parity": parity,
+        "T2": t2,
+        "index": index,
         "potential": str(data.get("potential") or ""),
         "run_stamp": stamp,
         "run_date_label": format_run_date_label(stamp),
@@ -543,13 +623,19 @@ def _view(
         "source_files": _stored_source_files(provenance.get("source_files")),
         "quoted_hOmega": quoted_h,
         "quoted_E_inf": quoted_e,
+        "uncertainty": uncertainty,
         "value_label": _value_label(quoted_e, uncertainty),
-        "nmax_range": _nmax_span(block.get("nmax")),
-        "nmax_sort": _nmax_sort(block.get("nmax")),
+        "variational_energy": variational_energy,
+        "variational_label": _energy_label(variational_energy),
+        "variational_hOmega": variational_h,
+        "nmax": _nmax_numbers(nmax),
+        "nmax_range": _nmax_triplet(nmax),
+        "nmax_sort": _nmax_sort(nmax),
         "homega_range": _curve_homega_span(path.parent, artifacts),
-        "selection_rule": block.get("selection_rule"),
+        "selection_rule": block.get("selection_rule") or record.get("selection_rule"),
         "signed_delta": signed,
-        "fit_valid": block.get("fit_valid"),
+        "fit_valid": fit_valid,
+        "supported": supported,
         "plot": artifact(_ARTIFACT_PLOT),
         "data": artifact(_ARTIFACT_DATA),
         "csv": artifact(_ARTIFACT_CSV),

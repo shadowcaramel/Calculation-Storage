@@ -33,7 +33,10 @@
   <table class="detail">
     <tbody>
       <tr><th>{{ tex(e_inf_latex, e_inf_label) }}</th><td>{{ item.value_label }}</td></tr>
+      {% if item.uncertainty is not none %}<tr><th>Uncertainty</th><td>{{ "%.3f"|format(item.uncertainty) }}</td></tr>{% endif %}
+      {% if item.variational_energy is not none %}<tr><th>var. minimum</th><td>{{ item.variational_label }}</td></tr>{% endif %}
       <tr><th>{{ tex(hw_latex, hw_label) }} selected</th><td>{{ item.quoted_hOmega }}</td></tr>
+      {% if item.variational_hOmega is not none %}<tr><th>{{ tex(hw_latex, hw_label) }} at variational minimum</th><td>{{ item.variational_hOmega }}</td></tr>{% endif %}
       <tr><th>{{ tex(nmax_latex, nmax_label) }}</th><td>{{ item.nmax_range }}</td></tr>
       <tr><th>{{ tex(hw_latex, hw_label) }}</th><td>{{ item.homega_range }}</td></tr>
       {% if item.selection_rule %}<tr><th>Selection rule</th><td>{{ item.selection_rule }}</td></tr>{% endif %}

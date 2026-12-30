@@ -15,6 +15,8 @@
  *   #papers/p/<paper>            one paper
  *   #papers/p/<paper>/r/<id>     one paper, with a result in the side panel
  *   #exb                         Extrapolation B catalogue
+ *   #exb/n/<nucleus>             Extrapolation B for one nucleus
+ *   #exb/n/<nucleus>/<state>     Extrapolation B for one state, every Nmax triplet
  *   #exb/x/<exb key>             Extrapolation B, with that record in the side panel
  */
 
@@ -61,7 +63,7 @@
     p.loose.forEach(function (c) { (CHECKS_BY_RESULT[c.result] = CHECKS_BY_RESULT[c.result] || []).push({ paper: p, material: null, check: c }); });
   });
 
-  var state = { lib: "modern", view: null, search: null, nuc: null, jumpState: null, fam: null, sel: null, exb: null, paper: null, pot: null, nview: "scheme", facets: {}, facetFam: null, xaxis: null, zoom: true, sort: { key: "date", dir: -1 }, exbSort: { key: "date", dir: -1 } };
+  var state = { lib: "modern", view: null, search: null, nuc: null, jumpState: null, fam: null, sel: null, exb: null, exbNuc: null, exbState: null, paper: null, pot: null, nview: "scheme", facets: {}, facetFam: null, xaxis: null, zoom: true, sort: { key: "date", dir: -1 }, exbSort: { key: "date", dir: -1 } };
 
   // ---- helpers ---------------------------------------------------------
 
@@ -122,8 +124,11 @@
   function exbRoute(key) {
     return "#exb/x/" + encodeURIComponent(key);
   }
-  function exbCatalogueRoute() {
-    return "#exb";
+  function exbCatalogueRoute(nucleus, stateSlug) {
+    if (!nucleus) return "#exb";
+    var hash = "#exb/n/" + encodeURIComponent(nucleus);
+    if (stateSlug) hash += "/" + encodeURIComponent(stateSlug);
+    return hash;
   }
   function eInfTex() { return tex("E_{\\infty}", "E\u221e"); }
   function eAbsObs() { return tex("E_{\\mathrm{abs}}", "Eabs") + ' <span class="u">(MeV)</span>'; }
@@ -261,7 +266,9 @@
   // `pick` (the search page) it toggles a filter instead and shows how many
   // families match.
   function nucleiMap(lib, pick) {
-    var counts = pick ? pick.counts : countBy(libRows(lib), function (r) { return r.nucleus; });
+    var counts = pick ? pick.counts : lib === "exb"
+      ? countBy(CAT.state_extrapolations || [], function (r) { return r.nucleus; })
+      : countBy(libRows(lib), function (r) { return r.nucleus; });
     var cells = Object.keys(CAT.nuclei).filter(function (n) { return CAT.nuclei[n].chart; });
     if (!cells.length) return "";
     var maxZ = 1, maxN = 1;
@@ -270,14 +277,18 @@
     // thin gaps.
     var cell = 30, pad = 15, top = 2, gap = 1.5;
     var W = pad + maxN * cell + 6, H = top + maxZ * cell + pad + 4;
-    var s = '<svg viewBox="0 0 ' + W + " " + H + '" role="' + (pick ? "group" : "img") + '" aria-label="' + (pick ? "Filter by nucleus" : "Chart of the nuclei in the library, proton number Z against neutron number N") + '">';
+    var chartLabel = pick ? "Filter by nucleus" : lib === "exb"
+      ? "Chart of the nuclei in the library, proton number Z against neutron number N. Nuclei with Extrapolation B are colored."
+      : "Chart of the nuclei in the library, proton number Z against neutron number N";
+    var s = '<svg viewBox="0 0 ' + W + " " + H + '" role="' + (pick ? "group" : "img") + '" aria-label="' + chartLabel + '">';
     for (var z = 1; z <= maxZ; z++) s += '<text class="nz-axis" font-size="11" x="' + (pad - 4) + '" y="' + (top + (maxZ - z) * cell + cell / 2 + 4) + '" text-anchor="end">' + z + "</text>";
     for (var n = 1; n <= maxN; n++) s += '<text class="nz-axis" font-size="11" x="' + (pad + (n - 1) * cell + cell / 2) + '" y="' + (top + maxZ * cell + 13) + '" text-anchor="middle">' + n + "</text>";
     cells.forEach(function (name) {
       var c = CAT.nuclei[name].chart, x = pad + (c.N - 1) * cell, y = top + (maxZ - c.Z) * cell;
-      var has = !!counts[name], cur = pick ? pick.on.indexOf(name) >= 0 : state.nuc === name && state.lib === lib;
-      var label = esc(name) + ", " + (pick ? plural(counts[name] || 0, "matching family", "matching families") : plural(counts[name], "variant", "variants"));
-      var open = !has ? "" : pick ? '<g role="button" tabindex="0" data-snuc="' + esc(name) + '" aria-pressed="' + cur + '" aria-label="' + label + '">' : '<a href="' + route(lib, "n", name) + '" aria-label="' + label + '">';
+      var has = !!counts[name], cur = pick ? pick.on.indexOf(name) >= 0 : lib === "exb" ? state.exbNuc === name : state.nuc === name && state.lib === lib;
+      var label = esc(name) + ", " + (pick ? plural(counts[name] || 0, "matching family", "matching families") : lib === "exb" ? plural(counts[name], "Extrapolation B result", "Extrapolation B results") : plural(counts[name], "variant", "variants"));
+      var href = lib === "exb" ? exbCatalogueRoute(name) : route(lib, "n", name);
+      var open = !has ? "" : pick ? '<g role="button" tabindex="0" data-snuc="' + esc(name) + '" aria-pressed="' + cur + '" aria-label="' + label + '">' : '<a href="' + href + '" aria-label="' + label + '">';
       s += open + '<g class="nz-cell' + (has ? " has" : " empty") + (cur ? " cur" : "") + '">';
       s += '<rect x="' + (x + gap) + '" y="' + (y + gap) + '" width="' + (cell - 2 * gap) + '" height="' + (cell - 2 * gap) + '"/>';
       if (has && !cur && !pick) s += '<rect class="flag" x="' + (x + gap) + '" y="' + (y + gap) + '" width="5" height="5"/>';
@@ -980,7 +991,11 @@
   }
 
   function stateExbList() {
-    return (CAT.state_extrapolations || []).slice();
+    return (CAT.state_extrapolations || []).filter(function (s) {
+      if (state.exbNuc && s.nucleus !== state.exbNuc) return false;
+      if (state.exbState && s.state_slug !== state.exbState) return false;
+      return true;
+    });
   }
 
   function exbSortTh(key, label) {
@@ -994,6 +1009,7 @@
     if (key === "state") return String(s.state_display || s.state_label || s.state_slug || "");
     if (key === "observable") return String(s.energy_column || "Eabs");
     if (key === "potential") return String(s.potential || "");
+    if (key === "varmin") return s.variational_energy == null ? Number.NEGATIVE_INFINITY : Number(s.variational_energy);
     if (key === "value") return s.quoted_E_inf == null ? Number.NEGATIVE_INFINITY : Number(s.quoted_E_inf);
     if (key === "nmax") return s.nmax_sort == null ? Number.NEGATIVE_INFINITY : Number(s.nmax_sort);
     if (key === "homega") return s.quoted_hOmega == null ? Number.NEGATIVE_INFINITY : Number(s.quoted_hOmega);
@@ -1010,10 +1026,10 @@
       return String(a.state_slug || "").localeCompare(String(b.state_slug || ""));
     });
     if (!items.length) {
-      return '<div class="panel exb-panel"><div class="panel-h"><h2>Extrapolation B</h2></div><p class="empty">No Extrapolation B records yet.</p></div>';
+      return '<div class="panel exb-panel"><div class="panel-h"><h2>Extrapolation B</h2></div><p class="empty">No Extrapolation B records match this selection.</p></div>';
     }
-    var o = '<div class="panel exb-panel"><div class="panel-h"><h2>Extrapolation B</h2><span class="hint">' + plural(items.length, "state", "states") + "</span></div><div class=\"tablewrap\"><table class=\"pivot exb\"><thead><tr>" +
-      exbSortTh("date", "Date") + exbSortTh("nucleus", "Nucleus") + exbSortTh("state", "State") + exbSortTh("observable", "Observable") + exbSortTh("potential", "Potential") + exbSortTh("value", "Value") + exbSortTh("nmax", nmaxTex()) + exbSortTh("homega", hwTex()) +
+    var o = '<div class="panel exb-panel"><div class="panel-h"><h2>Extrapolation B</h2><span class="hint">' + plural(items.length, "result", "results") + "</span></div><div class=\"tablewrap\"><table class=\"pivot exb\"><thead><tr>" +
+      exbSortTh("date", "Date") + exbSortTh("nucleus", "Nucleus") + exbSortTh("state", "State") + exbSortTh("observable", "Observable") + exbSortTh("potential", "Potential") + exbSortTh("varmin", "var. minimum") + exbSortTh("value", "Value") + exbSortTh("nmax", nmaxTex()) + exbSortTh("homega", hwTex()) +
       "</tr></thead><tbody>";
     items.forEach(function (s, i) {
       var recKey = exbKey(s);
@@ -1023,6 +1039,7 @@
       o += "<td>" + tex(s.state_display_latex || s.state_latex, s.state_display || s.state_label) + "</td>";
       o += "<td>" + eAbsObs() + "</td>";
       o += "<td>" + esc(s.potential || "unspecified") + "</td>";
+      o += '<td class="num">' + esc(s.variational_label || "") + "</td>";
       o += '<td class="num">' + esc(s.value_label || "") + "</td>";
       o += '<td class="num">' + esc(s.nmax_range || "") + "</td>";
       o += '<td class="num">' + esc(s.quoted_hOmega != null ? num(s.quoted_hOmega) : "") + "</td>";
@@ -1031,14 +1048,138 @@
     return o + "</tbody></table></div></div>";
   }
 
+  var EXB_NMAX_COLORS = ["#1f4fa0", "#d52b1e", "#c99400", "#1f6f62", "#5f86d1", "#8a847a"];
+
+  function exbJpKey(s) {
+    if (s.J2 == null || (s.parity !== "+" && s.parity !== "-")) return null;
+    return Number(s.J2) * 2 + (s.parity === "-" ? 1 : 0);
+  }
+
+  function exbNmaxColors(items) {
+    var keys = uniq(items.map(function (s) { return s.nmax_range || ""; }).filter(Boolean)).sort();
+    var colors = {};
+    keys.forEach(function (key, i) { colors[key] = EXB_NMAX_COLORS[i % EXB_NMAX_COLORS.length]; });
+    return { keys: keys, colors: colors };
+  }
+
+  function exbLevelScheme(items) {
+    var lv = items.filter(function (s) { return exbJpKey(s) != null && (s.quoted_E_inf != null || s.variational_energy != null); });
+    if (!lv.length) return "";
+    var cols = uniq(lv.map(exbJpKey)).sort(function (a, b) { return a - b; });
+    var lo = Infinity, hi = -Infinity;
+    lv.forEach(function (s) {
+      var err = s.uncertainty || 0;
+      if (s.quoted_E_inf != null) { lo = Math.min(lo, s.quoted_E_inf - err); hi = Math.max(hi, s.quoted_E_inf + err); }
+      if (s.variational_energy != null) { lo = Math.min(lo, s.variational_energy); hi = Math.max(hi, s.variational_energy); }
+    });
+    var span = (hi - lo) || 0.05; hi += span * 0.08; lo -= span * 0.08;
+    var slots = 1;
+    cols.forEach(function (c) {
+      var here = lv.filter(function (row) { return exbJpKey(row) === c; });
+      var byState = {};
+      here.forEach(function (row) { byState[row.state_slug] = (byState[row.state_slug] || 0) + 1; });
+      Object.keys(byState).forEach(function (slug) { slots = Math.max(slots, byState[slug]); });
+    });
+    var colW = Math.max(92, 24 + slots * 52), L = 56, T = 28, PH = 360, B = 28, W = L + cols.length * colW + 10, H = T + PH + B;
+    var y = function (e) { return T + (hi - e) / (hi - lo) * PH; };
+    var palette = exbNmaxColors(lv);
+    var s = '<svg class="lscheme exb-scheme" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + " " + H + '" overflow="visible" role="img" aria-label="Extrapolation B scheme: absolute energy, one column per spin and parity">';
+    var t = niceTicks(lo, hi, 6);
+    s += '<g class="grid">' + t.ticks.map(function (v) { return '<line x1="' + L + '" x2="' + W + '" y1="' + y(v) + '" y2="' + y(v) + '"/>'; }).join("") + "</g>";
+    s += '<g class="ax">' + t.ticks.map(function (v) { return '<text x="' + (L - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + tickLabel(v, t.step) + "</text>"; }).join("") + "</g>";
+    s += '<line class="axis" x1="' + L + '" x2="' + L + '" y1="' + T + '" y2="' + (T + PH) + '"/>';
+    cols.forEach(function (c, i) {
+      s += '<text class="jp" x="' + (L + i * colW + colW / 2) + '" y="18" text-anchor="middle">' + jLabel({ J2: Math.floor(c / 2) }) + '<tspan dy="-5" font-size="9">' + (c % 2 ? "−" : "+") + "</tspan></text>";
+      var here = lv.filter(function (row) { return exbJpKey(row) === c; });
+      var byState = {}, stateOrder = [];
+      here.forEach(function (row) {
+        var slug = row.state_slug || "";
+        if (!byState[slug]) { byState[slug] = []; stateOrder.push(slug); }
+        byState[slug].push(row);
+      });
+      var placed = [];
+      stateOrder.forEach(function (slug) {
+        var group = byState[slug].sort(function (a, b) { return String(a.nmax_range || "").localeCompare(String(b.nmax_range || "")); });
+        var slot = (colW - 20) / Math.max(group.length, 1);
+        group.forEach(function (row, offset) {
+          var x0 = L + i * colW + 12 + offset * slot, w = Math.max(22, slot - 8);
+          var col = palette.keys.length > 1 ? (palette.colors[row.nmax_range] || "#1f6f62") : "#1f6f62";
+          var recKey = exbKey(row);
+          var printed = row.quoted_E_inf == null ? "" : Number(row.quoted_E_inf).toFixed(3);
+          var title = (row.state_display || row.state_label || "") + ": var. min " + (row.variational_label || "n/a") + ", E∞ " + (row.value_label || "n/a") + " MeV, Nmax " + (row.nmax_range || "");
+          var x1 = x0 - 4, x2 = x0 + w + 4, cx = (x1 + x2) / 2;
+          s += '<a href="' + exbRoute(recKey) + '" class="lvl"><title>' + esc(title) + "</title>";
+          if (row.variational_energy != null) {
+            var yv = y(row.variational_energy);
+            s += '<line class="varmin" x1="' + x1 + '" x2="' + x2 + '" y1="' + yv + '" y2="' + yv + '"/>';
+          }
+          if (row.quoted_E_inf != null) {
+            var ye = y(row.quoted_E_inf);
+            if (row.uncertainty) {
+              var yHi = y(row.quoted_E_inf + row.uncertainty), yLo = y(row.quoted_E_inf - row.uncertainty);
+              s += '<rect class="band" x="' + x0 + '" y="' + Math.min(yHi, yLo) + '" width="' + w + '" height="' + Math.max(1, Math.abs(yLo - yHi)) + '" style="fill:' + col + '"/>';
+            }
+            s += '<line class="einf" x1="' + x1 + '" x2="' + x2 + '" y1="' + ye + '" y2="' + ye + '" style="stroke:' + col + '"/>';
+            var ly = ye - 6, tw = printed.length * 6.4;
+            placed.forEach(function (p) {
+              if (Math.abs(p.ly - ly) < 12 && cx - tw / 2 < p.x0 + p.tw && p.x0 < cx + tw / 2) ly = ye + 14;
+            });
+            placed.push({ ly: ly, x0: cx - tw / 2, tw: tw });
+            s += '<text x="' + cx + '" y="' + ly + '" text-anchor="middle">' + esc(printed) + (row.index > 1 ? ' <tspan class="n">(' + row.index + ")</tspan>" : "") + "</text>";
+          }
+          s += "</a>";
+        });
+      });
+    });
+    var legend = "";
+    if (palette.keys.length > 1) {
+      legend = '<p class="exb-legend">' + palette.keys.map(function (key) {
+        return '<span><i style="background:' + palette.colors[key] + '"></i>' + esc(key) + "</span>";
+      }).join("") + "</p>";
+    }
+    return legend + s + "</svg>";
+  }
+
+  function exbSchemePanels(items) {
+    var groups = {}, order = [];
+    items.forEach(function (s) {
+      var key = (s.nucleus || "") + "\t" + (s.potential || "unspecified");
+      if (!groups[key]) { groups[key] = []; order.push(key); }
+      groups[key].push(s);
+    });
+    order.sort(function (a, b) {
+      var A = a.split("\t"), B = b.split("\t");
+      return nucOrder(A[0], B[0]) || String(A[1]).localeCompare(String(B[1]));
+    });
+    return order.map(function (key) {
+      var rows = groups[key], nucleus = rows[0].nucleus, potential = rows[0].potential || "unspecified";
+      return '<section class="panel exb-scheme-panel"><div class="panel-h"><h2>' + nucHtml(nucleus) + " · " + esc(potential) + '</h2><span class="hint">Absolute energy, one column per <i>J</i><sup>π</sup>. The thinner solid tick is the variational minimum. The thicker tick is ' + eInfTex() + "; the band is the calculated uncertainty.</span></div><div class=\"panel-b exb-scheme-wrap\">" + exbLevelScheme(rows) + "</div></section>";
+    }).join("");
+  }
+
   function renderExbRail() {
-    var items = stateExbList();
+    var items = (CAT.state_extrapolations || []).slice();
     var byNuc = {};
     items.forEach(function (s) { (byNuc[s.nucleus] = byNuc[s.nucleus] || []).push(s); });
-    var h = '<div class="eyebrow">Extrapolation B</div><nav class="tree" aria-label="Extrapolation B">';
-    h += '<a href="' + exbCatalogueRoute() + '"' + (!state.exb ? ' aria-current="page"' : "") + ">All states</a>";
+    var allCurrent = !state.exb && !state.exbNuc;
+    var h = '<div class="eyebrow">Nuclei · Z against N</div><div class="nzmap">' + nucleiMap("exb") + "</div>";
+    h += '<div class="eyebrow">Extrapolation B</div><nav class="tree" aria-label="Extrapolation B">';
+    h += '<a href="' + exbCatalogueRoute() + '"' + (allCurrent ? ' aria-current="page"' : "") + ">All results</a>";
     Object.keys(byNuc).sort(nucOrder).forEach(function (n) {
-      h += '<a href="' + exbCatalogueRoute() + '"><span class="nuc">' + nucHtml(n) + '</span><span class="c">' + byNuc[n].length + "</span></a>";
+      var nucCurrent = !state.exb && state.exbNuc === n && !state.exbState;
+      h += '<a href="' + exbCatalogueRoute(n) + '"' + (nucCurrent ? ' aria-current="page"' : "") + '><span class="nuc">' + nucHtml(n) + '</span><span class="c">' + byNuc[n].length + "</span></a>";
+      if (state.exbNuc !== n) return;
+      var byState = {}, order = [];
+      byNuc[n].forEach(function (s) {
+        var slug = s.state_slug || "";
+        if (!byState[slug]) { byState[slug] = []; order.push(slug); }
+        byState[slug].push(s);
+      });
+      order.forEach(function (slug) {
+        var rows = byState[slug];
+        var stateCurrent = !state.exb && state.exbNuc === n && state.exbState === slug;
+        h += '<a class="fam" href="' + exbCatalogueRoute(n, slug) + '"' + (stateCurrent ? ' aria-current="page"' : "") + '><span>' + tex(rows[0].state_display_latex || rows[0].state_latex, rows[0].state_display || rows[0].state_label || slug) + '</span><span class="c">' + rows.length + "</span></a>";
+      });
     });
     $("rail").innerHTML = h + "</nav>";
     typeset($("rail"));
@@ -1047,7 +1188,8 @@
   function renderExb() {
     var h = '<div class="stack"><div class="intro"><div class="crumbs"><span>Extrapolation B</span></div>';
     h += '<h1 class="caps" style="margin-top:8px">Extrapolation B</h1>';
-    h += '<p class="lede">One ' + eInfTex() + " value per state.</p></div>";
+    h += '<p class="lede">One ' + eInfTex() + " value per state. Each potential has its own scheme.</p></div>";
+    h += exbSchemePanels(stateExbList());
     h += stateExbTable() + "</div>";
     $("main").innerHTML = h;
   }
@@ -1298,7 +1440,10 @@
     o += '<div class="bigval" style="font-size:28px;margin:14px 0 8px">' + eInfTex() + " = " + esc(s.value_label || "n/a") + "<small>MeV</small></div>";
     o += '<p class="rule">Extrapolation B</p>';
     o += '<div class="sec"><dl class="kv"><dt>Run</dt><dd class="num">' + esc(s.run_date_label || "") + "</dd><dt>Potential</dt><dd>" + esc(s.potential || "") + "</dd><dt>Observable</dt><dd>" + eAbsObs() + "</dd>";
+    if (s.variational_energy != null) o += '<dt>var. minimum</dt><dd class="num">' + esc(s.variational_label || "") + "</dd>";
+    if (s.uncertainty != null) o += '<dt>Uncertainty</dt><dd class="num">' + esc(Number(s.uncertainty).toFixed(3)) + "</dd>";
     if (s.quoted_hOmega != null) o += "<dt>" + hwTex() + " selected</dt><dd class=\"num\">" + esc(num(s.quoted_hOmega)) + "</dd>";
+    if (s.variational_hOmega != null) o += "<dt>" + hwTex() + " at variational minimum</dt><dd class=\"num\">" + esc(num(s.variational_hOmega)) + "</dd>";
     o += "<dt>" + nmaxTex() + '</dt><dd class="num">' + esc(s.nmax_range || "") + "</dd>";
     o += "<dt>" + hwTex() + '</dt><dd class="num">' + esc(s.homega_range || "") + "</dd>";
     if (s.selection_rule) o += "<dt>Selection rule</dt><dd>" + esc(s.selection_rule) + "</dd>";
@@ -1446,7 +1591,7 @@
   function decode(text) { try { return decodeURIComponent(text || ""); } catch (err) { return ""; } }
   function parseHash() {
     var parts = location.hash.replace(/^#/, "").split("/");
-    state.nuc = null; state.jumpState = null; state.fam = null; state.sel = null; state.exb = null; state.paper = null; state.view = null;
+    state.nuc = null; state.jumpState = null; state.fam = null; state.sel = null; state.exb = null; state.exbNuc = null; state.exbState = null; state.paper = null; state.view = null;
     if (parts[0] === "papers") {
       state.lib = "papers";
       if (parts[1] === "p" && parts[2]) state.paper = decode(parts[2]);
@@ -1455,9 +1600,29 @@
     }
     if (parts[0] === "exb") {
       state.lib = "exb";
+      state.exbNuc = null;
+      state.exbState = null;
+      if (parts[1] === "n" && parts[2]) {
+        state.exbNuc = decode(parts[2]);
+        if (parts[3] === "x" && parts[4]) {
+          var nestedId = decode(parts.slice(4).join("/"));
+          if (EXB[nestedId]) {
+            state.exb = nestedId;
+            state.exbNuc = EXB[nestedId].nucleus;
+            state.exbState = EXB[nestedId].state_slug;
+          }
+        } else if (parts[3]) {
+          state.exbState = decode(parts[3]);
+        }
+        return;
+      }
       if (parts[1] === "x" && parts[2]) {
         var exbId = decode(parts.slice(2).join("/"));
-        if (EXB[exbId]) state.exb = exbId;
+        if (EXB[exbId]) {
+          state.exb = exbId;
+          state.exbNuc = EXB[exbId].nucleus;
+          state.exbState = EXB[exbId].state_slug;
+        }
       }
       return;
     }
@@ -1503,7 +1668,7 @@
   function redrawFamily() { renderFamily(); typeset($("main")); }
   function closeRoute() {
     if (state.lib === "papers") return state.paper ? paperRoute(state.paper) : "#papers";
-    if (state.lib === "exb") return exbCatalogueRoute();
+    if (state.lib === "exb") return exbCatalogueRoute(state.exbNuc, state.exbState);
     if (state.fam) return route(state.lib, "f", state.fam);
     if (state.nuc) return route(state.lib, "n", state.nuc);
     return route(state.lib);
