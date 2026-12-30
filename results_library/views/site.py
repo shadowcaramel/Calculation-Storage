@@ -32,6 +32,7 @@ from results_library.state_extrapolations import (
     matching_state,
     unique_state_extrapolations,
 )
+from results_library.views.exb_overview import chart_nuclei, nz_chart_svg, scheme_groups
 from results_library.changelog import ChangeEntry, load_changelog, newest_first
 from results_library.comparisons import (
     ComparisonFigure,
@@ -1378,9 +1379,19 @@ class SiteBuilder:
                     page_path, _catalogue_path("modern", at_root=at_root)
                 ),
             )
+            linked = _linked_extrapolations(items, page_path)
+            catalog_rows = (
+                self.catalog.to_dict("records")
+                if self.catalog is not None and len(self.catalog)
+                else []
+            )
             context.update(
                 {
-                    "items": _linked_extrapolations(items, page_path),
+                    "items": linked,
+                    "nz_chart": nz_chart_svg(
+                        chart_nuclei(catalog_rows, linked), linked
+                    ),
+                    "schemes": scheme_groups(linked),
                     "catalogue_page": True,
                     "library_section": "extrapolation_b",
                 }

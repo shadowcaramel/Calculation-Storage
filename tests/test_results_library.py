@@ -2384,7 +2384,10 @@ class TestExtrapolationB:
         assert catalogue.count('class="exb-row') == 3
         assert "16 Dec 2026" in catalogue
         assert "-112.349" in catalogue
-        assert "[2, 6]" in catalogue
+        assert "[2, 4, 6]" in catalogue
+        assert "var. minimum" in catalogue
+        assert "Z against N" in catalogue
+        assert "exb-scheme" in catalogue
         assert "(3/2" in catalogue and "(1)" in catalogue
         assert "Curve CSV" not in catalogue
         assert 'data-tex="E_{\\mathrm{abs}}"' in catalogue
@@ -2430,11 +2433,15 @@ class TestExtrapolationB:
         first = payload["state_extrapolations"][0]
         assert first["run_date_label"] == "16 Dec 2026"
         assert first["value_label"] == "-112.349"
-        assert first["nmax_range"] == "[2, 6]"
+        assert first["nmax_range"] == "[2, 4, 6]"
+        assert first["uncertainty"] is None
         assert not str(first.get("state_display_latex") or "").startswith("$")
         assert not str(first.get("state_latex") or "").startswith("$")
         assert {row["state_slug"] for row in payload["rows"]} == {"3_2p-T5_2-n1"}
         explorer_js = (library / "explorer" / "explorer.js").read_text(encoding="utf-8")
+        assert 'nucleiMap("exb")' in explorer_js
+        assert "exbLevelScheme" in explorer_js
+        assert "var. minimum" in explorer_js
         assert "For this state and interaction" not in explorer_js
         assert "stateExbPanel" not in explorer_js
         assert "stateExbRef" not in explorer_js
@@ -2554,4 +2561,83 @@ def test_each_lineage_sees_its_own_extrapolation_copy():
     assert [item["plot"] for item in legacy] == [
         "bundles/legacy/17C/3_2p-T5_2-n1/extrapolation_b/plot.jpg"
     ]
+
+
+def test_extrapolation_view_reads_triplet_variational_minimum_and_uncertainty(tmp_path):
+    from results_library.state_extrapolations import (
+        attach_source_files,
+        load_state_extrapolations,
+    )
+
+    directory = (
+        tmp_path / "bundles" / "modern" / "2H" / "1p-T0-n1" / "extrapolation_b" / "2026-12-30_00-10-00"
+    )
+    directory.mkdir(parents=True)
+    payload = {
+        "schema_version": 3,
+        "record_kind": "state_extrapolation_b",
+        "nucleus": "2H",
+        "state": {"J2": 2, "parity": "+", "T2": 0, "index": 1},
+        "potential": "Daejeon16",
+        "run_stamp": "2026-12-30_00-10-00",
+        "lineage": "modern",
+        "provenance": {"energy_column": "Eabs"},
+        "extrapolation_b": {
+            "quoted_hOmega": 9.0,
+            "quoted_E_inf": -2.223310027624243,
+            "variational_hOmega": 9.0,
+            "broader_uncertainty": 0.005177439388734939,
+            "fit_valid": True,
+            "supported": True,
+            "nmax": [16.0, 18.0, 20.0],
+        },
+        "available": ["extrapolation_b"],
+        "artifacts": {
+            "extrapolation_b_plot": "extrapolation_b_Eabs.jpg",
+            "extrapolation_b_record": "extrapolation_b_record.json",
+        },
+    }
+    (directory / "extrapolation_b.json").write_text(json.dumps(payload), encoding="utf-8")
+    (directory / "extrapolation_b_record.json").write_text(
+        json.dumps(
+            {
+                "quoted_E_inf": -2.223310027624243,
+                "variational_energy": -2.22331,
+                "variational_hOmega": 9.0,
+                "broader_uncertainty": 0.005177439388734939,
+                "fit_valid": True,
+                "nmax": [16.0, 18.0, 20.0],
+            }
+        ),
+        encoding="utf-8",
+    )
+    (directory / "extrapolation_b_Eabs.jpg").write_bytes(b"\xff\xd8")
+
+    records = load_state_extrapolations(tmp_path)
+    assert len(records) == 1
+    item = records[0]
+    assert item["nmax_range"] == "[16, 18, 20]"
+    assert item["variational_energy"] == pytest.approx(-2.22331)
+    assert item["variational_label"] == "-2.223"
+    assert item["uncertainty"] == pytest.approx(0.005177439388734939)
+    assert item["value_label"] == "-2.223 ± 0.005"
+
+    nijmegen = tmp_path / "sources" / "nijmegen" / "example train data deuteron NijmegenII.xlsx"
+    nijmegen.parent.mkdir(parents=True)
+    nijmegen.write_bytes(b"xlsx")
+    attached = attach_source_files(
+        records,
+        [
+            {
+                "nucleus": "2H",
+                "state_slug": "1p-T0-n1",
+                "potential": "NijmegenII",
+                "source_files_path": "sources/nijmegen/example train data deuteron NijmegenII.xlsx",
+                "source_files_name": "example train data deuteron NijmegenII.xlsx",
+                "source_files_sha256": "",
+            }
+        ],
+        tmp_path,
+    )
+    assert attached[0]["source_files"] == []
 
