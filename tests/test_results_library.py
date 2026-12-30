@@ -2393,6 +2393,12 @@ class TestExtrapolationB:
         assert 'data-sort="text"' in catalogue
         assert 'data-sort="number"' in catalogue
         assert 'aria-label="Training-code path"' not in catalogue
+        assert 'class="row-open"' in catalogue
+        exb_head = catalogue.split("<thead>", 1)[1].split("</thead>", 1)[0]
+        assert ">Status<" not in exb_head
+        assert "status-exb" not in catalogue
+        calc_head = index.split("<thead>", 1)[1].split("</thead>", 1)[0]
+        assert ">Status<" in calc_head
         detail_name = "17C__3_2p-T5_2-n1__modern__2026-12-16_09-00-00.html"
         assert f"results/{detail_name}" in catalogue
         detail = (library / "site" / "results" / detail_name).read_text(encoding="utf-8")
@@ -2437,6 +2443,7 @@ class TestExtrapolationB:
         assert 'data-lib="exb"' in (library / "explorer.html").read_text(encoding="utf-8")
         assert "exbCatalogueRoute" in explorer_js
         assert "data-exb-sort" in explorer_js
+        assert 'exbSortTh("status"' not in explorer_js
         assert "data-exb-lib" not in explorer_js
         assert "library_files" in explorer_js
         assert "eInfTex" in explorer_js and "eAbsObs" in explorer_js
