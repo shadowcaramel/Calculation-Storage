@@ -2442,6 +2442,10 @@ class TestExtrapolationB:
         assert 'data-nview="exb"' not in explorer_js
         assert 'data-lib="exb"' in (library / "explorer.html").read_text(encoding="utf-8")
         assert "exbCatalogueRoute" in explorer_js
+        assert ">All results</a>" in explorer_js
+        assert ">All states</a>" not in explorer_js
+        assert "#exb/n/" in explorer_js
+        assert "state.exbNuc" in explorer_js and "state.exbState" in explorer_js
         assert "data-exb-sort" in explorer_js
         assert 'exbSortTh("status"' not in explorer_js
         assert "data-exb-lib" not in explorer_js

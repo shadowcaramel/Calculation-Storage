@@ -15,6 +15,8 @@
  *   #papers/p/<paper>            one paper
  *   #papers/p/<paper>/r/<id>     one paper, with a result in the side panel
  *   #exb                         Extrapolation B catalogue
+ *   #exb/n/<nucleus>             Extrapolation B for one nucleus
+ *   #exb/n/<nucleus>/<state>     Extrapolation B for one state, every Nmax triplet
  *   #exb/x/<exb key>             Extrapolation B, with that record in the side panel
  */
 
@@ -61,7 +63,7 @@
     p.loose.forEach(function (c) { (CHECKS_BY_RESULT[c.result] = CHECKS_BY_RESULT[c.result] || []).push({ paper: p, material: null, check: c }); });
   });
 
-  var state = { lib: "modern", view: null, search: null, nuc: null, jumpState: null, fam: null, sel: null, exb: null, paper: null, pot: null, nview: "scheme", facets: {}, facetFam: null, xaxis: null, zoom: true, sort: { key: "date", dir: -1 }, exbSort: { key: "date", dir: -1 } };
+  var state = { lib: "modern", view: null, search: null, nuc: null, jumpState: null, fam: null, sel: null, exb: null, exbNuc: null, exbState: null, paper: null, pot: null, nview: "scheme", facets: {}, facetFam: null, xaxis: null, zoom: true, sort: { key: "date", dir: -1 }, exbSort: { key: "date", dir: -1 } };
 
   // ---- helpers ---------------------------------------------------------
 
@@ -122,8 +124,11 @@
   function exbRoute(key) {
     return "#exb/x/" + encodeURIComponent(key);
   }
-  function exbCatalogueRoute() {
-    return "#exb";
+  function exbCatalogueRoute(nucleus, stateSlug) {
+    if (!nucleus) return "#exb";
+    var hash = "#exb/n/" + encodeURIComponent(nucleus);
+    if (stateSlug) hash += "/" + encodeURIComponent(stateSlug);
+    return hash;
   }
   function eInfTex() { return tex("E_{\\infty}", "E\u221e"); }
   function eAbsObs() { return tex("E_{\\mathrm{abs}}", "Eabs") + ' <span class="u">(MeV)</span>'; }
@@ -980,7 +985,11 @@
   }
 
   function stateExbList() {
-    return (CAT.state_extrapolations || []).slice();
+    return (CAT.state_extrapolations || []).filter(function (s) {
+      if (state.exbNuc && s.nucleus !== state.exbNuc) return false;
+      if (state.exbState && s.state_slug !== state.exbState) return false;
+      return true;
+    });
   }
 
   function exbSortTh(key, label) {
@@ -1010,9 +1019,9 @@
       return String(a.state_slug || "").localeCompare(String(b.state_slug || ""));
     });
     if (!items.length) {
-      return '<div class="panel exb-panel"><div class="panel-h"><h2>Extrapolation B</h2></div><p class="empty">No Extrapolation B records yet.</p></div>';
+      return '<div class="panel exb-panel"><div class="panel-h"><h2>Extrapolation B</h2></div><p class="empty">No Extrapolation B records match this selection.</p></div>';
     }
-    var o = '<div class="panel exb-panel"><div class="panel-h"><h2>Extrapolation B</h2><span class="hint">' + plural(items.length, "state", "states") + "</span></div><div class=\"tablewrap\"><table class=\"pivot exb\"><thead><tr>" +
+    var o = '<div class="panel exb-panel"><div class="panel-h"><h2>Extrapolation B</h2><span class="hint">' + plural(items.length, "result", "results") + "</span></div><div class=\"tablewrap\"><table class=\"pivot exb\"><thead><tr>" +
       exbSortTh("date", "Date") + exbSortTh("nucleus", "Nucleus") + exbSortTh("state", "State") + exbSortTh("observable", "Observable") + exbSortTh("potential", "Potential") + exbSortTh("value", "Value") + exbSortTh("nmax", nmaxTex()) + exbSortTh("homega", hwTex()) +
       "</tr></thead><tbody>";
     items.forEach(function (s, i) {
@@ -1032,13 +1041,27 @@
   }
 
   function renderExbRail() {
-    var items = stateExbList();
+    var items = (CAT.state_extrapolations || []).slice();
     var byNuc = {};
     items.forEach(function (s) { (byNuc[s.nucleus] = byNuc[s.nucleus] || []).push(s); });
+    var allCurrent = !state.exb && !state.exbNuc;
     var h = '<div class="eyebrow">Extrapolation B</div><nav class="tree" aria-label="Extrapolation B">';
-    h += '<a href="' + exbCatalogueRoute() + '"' + (!state.exb ? ' aria-current="page"' : "") + ">All states</a>";
+    h += '<a href="' + exbCatalogueRoute() + '"' + (allCurrent ? ' aria-current="page"' : "") + ">All results</a>";
     Object.keys(byNuc).sort(nucOrder).forEach(function (n) {
-      h += '<a href="' + exbCatalogueRoute() + '"><span class="nuc">' + nucHtml(n) + '</span><span class="c">' + byNuc[n].length + "</span></a>";
+      var nucCurrent = !state.exb && state.exbNuc === n && !state.exbState;
+      h += '<a href="' + exbCatalogueRoute(n) + '"' + (nucCurrent ? ' aria-current="page"' : "") + '><span class="nuc">' + nucHtml(n) + '</span><span class="c">' + byNuc[n].length + "</span></a>";
+      if (state.exbNuc !== n) return;
+      var byState = {}, order = [];
+      byNuc[n].forEach(function (s) {
+        var slug = s.state_slug || "";
+        if (!byState[slug]) { byState[slug] = []; order.push(slug); }
+        byState[slug].push(s);
+      });
+      order.forEach(function (slug) {
+        var rows = byState[slug];
+        var stateCurrent = !state.exb && state.exbNuc === n && state.exbState === slug;
+        h += '<a class="fam" href="' + exbCatalogueRoute(n, slug) + '"' + (stateCurrent ? ' aria-current="page"' : "") + '><span>' + tex(rows[0].state_display_latex || rows[0].state_latex, rows[0].state_display || rows[0].state_label || slug) + '</span><span class="c">' + rows.length + "</span></a>";
+      });
     });
     $("rail").innerHTML = h + "</nav>";
     typeset($("rail"));
@@ -1446,7 +1469,7 @@
   function decode(text) { try { return decodeURIComponent(text || ""); } catch (err) { return ""; } }
   function parseHash() {
     var parts = location.hash.replace(/^#/, "").split("/");
-    state.nuc = null; state.jumpState = null; state.fam = null; state.sel = null; state.exb = null; state.paper = null; state.view = null;
+    state.nuc = null; state.jumpState = null; state.fam = null; state.sel = null; state.exb = null; state.exbNuc = null; state.exbState = null; state.paper = null; state.view = null;
     if (parts[0] === "papers") {
       state.lib = "papers";
       if (parts[1] === "p" && parts[2]) state.paper = decode(parts[2]);
@@ -1455,9 +1478,29 @@
     }
     if (parts[0] === "exb") {
       state.lib = "exb";
+      state.exbNuc = null;
+      state.exbState = null;
+      if (parts[1] === "n" && parts[2]) {
+        state.exbNuc = decode(parts[2]);
+        if (parts[3] === "x" && parts[4]) {
+          var nestedId = decode(parts.slice(4).join("/"));
+          if (EXB[nestedId]) {
+            state.exb = nestedId;
+            state.exbNuc = EXB[nestedId].nucleus;
+            state.exbState = EXB[nestedId].state_slug;
+          }
+        } else if (parts[3]) {
+          state.exbState = decode(parts[3]);
+        }
+        return;
+      }
       if (parts[1] === "x" && parts[2]) {
         var exbId = decode(parts.slice(2).join("/"));
-        if (EXB[exbId]) state.exb = exbId;
+        if (EXB[exbId]) {
+          state.exb = exbId;
+          state.exbNuc = EXB[exbId].nucleus;
+          state.exbState = EXB[exbId].state_slug;
+        }
       }
       return;
     }
@@ -1503,7 +1546,7 @@
   function redrawFamily() { renderFamily(); typeset($("main")); }
   function closeRoute() {
     if (state.lib === "papers") return state.paper ? paperRoute(state.paper) : "#papers";
-    if (state.lib === "exb") return exbCatalogueRoute();
+    if (state.lib === "exb") return exbCatalogueRoute(state.exbNuc, state.exbState);
     if (state.fam) return route(state.lib, "f", state.fam);
     if (state.nuc) return route(state.lib, "n", state.nuc);
     return route(state.lib);
