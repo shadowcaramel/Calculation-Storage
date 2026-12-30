@@ -147,7 +147,6 @@
         <th data-sort="number">Value</th>
         <th data-sort="number">{{ tex(nmax_latex, nmax_label) }}</th>
         <th data-sort="number">{{ tex(hw_latex, hw_label) }}</th>
-        <th data-sort="text">Status</th>
         <th></th>
       </tr>
     </thead>
@@ -162,7 +161,6 @@
         <td class="num" data-value="{{ item.quoted_E_inf if item.quoted_E_inf is not none else '' }}">{{ item.value_label }}</td>
         <td class="num" data-value="{{ item.nmax_sort if item.nmax_sort is not none else '' }}">{{ item.nmax_range or "" }}</td>
         <td class="num" data-value="{{ item.quoted_hOmega if item.quoted_hOmega is not none else '' }}">{% if item.quoted_hOmega is not none %}{{ item.quoted_hOmega }}{% endif %}</td>
-        <td><span class="status status-exb">Extrapolation B</span></td>
         <td><a class="row-open" href="{{ item.page_href or (root + 'results/' + item.page) }}" aria-label="Open">{{ icon("chevron-right") }}</a></td>
       </tr>
       {% endfor %}

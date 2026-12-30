@@ -997,7 +997,6 @@
     if (key === "value") return s.quoted_E_inf == null ? Number.NEGATIVE_INFINITY : Number(s.quoted_E_inf);
     if (key === "nmax") return s.nmax_sort == null ? Number.NEGATIVE_INFINITY : Number(s.nmax_sort);
     if (key === "homega") return s.quoted_hOmega == null ? Number.NEGATIVE_INFINITY : Number(s.quoted_hOmega);
-    if (key === "status") return "Extrapolation B";
     return "";
   }
 
@@ -1014,7 +1013,7 @@
       return '<div class="panel exb-panel"><div class="panel-h"><h2>Extrapolation B</h2></div><p class="empty">No Extrapolation B records yet.</p></div>';
     }
     var o = '<div class="panel exb-panel"><div class="panel-h"><h2>Extrapolation B</h2><span class="hint">' + plural(items.length, "state", "states") + "</span></div><div class=\"tablewrap\"><table class=\"pivot exb\"><thead><tr>" +
-      exbSortTh("date", "Date") + exbSortTh("nucleus", "Nucleus") + exbSortTh("state", "State") + exbSortTh("observable", "Observable") + exbSortTh("potential", "Potential") + exbSortTh("value", "Value") + exbSortTh("nmax", nmaxTex()) + exbSortTh("homega", hwTex()) + exbSortTh("status", "Status") +
+      exbSortTh("date", "Date") + exbSortTh("nucleus", "Nucleus") + exbSortTh("state", "State") + exbSortTh("observable", "Observable") + exbSortTh("potential", "Potential") + exbSortTh("value", "Value") + exbSortTh("nmax", nmaxTex()) + exbSortTh("homega", hwTex()) +
       "</tr></thead><tbody>";
     items.forEach(function (s, i) {
       var recKey = exbKey(s);
@@ -1027,7 +1026,6 @@
       o += '<td class="num">' + esc(s.value_label || "") + "</td>";
       o += '<td class="num">' + esc(s.nmax_range || "") + "</td>";
       o += '<td class="num">' + esc(s.quoted_hOmega != null ? num(s.quoted_hOmega) : "") + "</td>";
-      o += "<td>Extrapolation B</td>";
       o += "</tr>";
     });
     return o + "</tbody></table></div></div>";
